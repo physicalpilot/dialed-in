@@ -1,0 +1,418 @@
+/* Dialed In: game logic and screens. The network side lives in backend.js. */
+(function(){
+"use strict";
+const CARDS=[
+["Boring snack","Exciting snack"],["Cheap date","Fancy date"],["Easy to draw","Hard to draw"],["Mild","Spicy"],
+["Useless superpower","Amazing superpower"],["Calm job","Stressful job"],["Smells bad","Smells great"],["Tiny","Huge"],
+["Old-school","Futuristic"],["Quiet","Loud"],["Forgettable movie","Unforgettable movie"],["Bad gift","Perfect gift"],
+["Weak excuse","Solid excuse"],["Soft","Rough"],["Safe hobby","Risky hobby"],["Lazy Sunday","Busy Sunday"],
+["Cringe","Cool"],["Overpriced","Bargain"],["Breakfast food","Dinner food"],["Clean","Filthy"],
+["Bad first-date spot","Great first-date spot"],["Short-lived trend","Here to stay"],["Normal pet","Weird pet"],["Kid thing","Grown-up thing"],
+["Villain energy","Hero energy"],["Easy exam","Brutal exam"],["Sounds fake","Sounds real"],["Simple tech","Complicated tech"],
+["Rainy day activity","Sunny day activity"],["Lame party trick","Amazing party trick"],["Slow animal","Fast animal"],["Healthy","Junk"],
+["Underdog","Favourite"],["Bad road trip snack","Great road trip snack"],["Chill song","Hype song"],["Hard to cook","Easy to cook"],
+["Low effort","High effort"],["Useless app","Can't live without it"],["Boring city","Wild city"],["Light","Heavy"],
+["Bad tattoo idea","Great tattoo idea"],["Weird smell","Normal smell"],["Overrated","Underrated"],["Rookie mistake","Pro move"],
+["Cozy","Uncomfortable"],["Ugly building","Beautiful building"],["Normal flex","Unhinged flex"],["Sounds tasty","Sounds gross"],
+["Rare","Everywhere"],["Easy to lie about","Hard to lie about"],["Fair price","Rip-off"],["Bad karaoke song","Great karaoke song"],
+["Starter car","Dream car"],["Safe to touch","Do not touch"],["Background character","Main character"],["Bad advice","Good advice"],
+["Hard to pronounce","Easy to pronounce"],["Short","Long"],["Wet","Dry"],["Dull colour","Loud colour"]
+];
+const HUES=["#ff4f2e","#2ec4b6","#7b5cff","#ff9f1c","#e83f8b","#1f8fff","#3a9d3a","#b5651d","#5c6b7a","#d4a017"];
+const GOAL=15, LS="dialedin.v2", LETTERS="ABCDEFGHJKLMNPQRSTUVWXYZ";
+const $=id=>document.getElementById(id);
+const rid=()=>Math.random().toString(36).slice(2,10);
+const clamp=(v,a=0,b=100)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):50};
+const pts=d=>d<=3?4:d<=8?3:d<=13?2:0;
+
+let store={};
+try{store=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
+function save(){try{localStorage.setItem(LS,JSON.stringify(store))}catch(e){}}
+
+let B=null;              // backend (Firebase), set by start()
+let R=null;              // joined room handle
+let roomState={peers:{},game:null};
+let myPr={};             // my own presence, kept locally so it shows before the echo
+
+/* ---------- people ---------- */
+function players(){
+  const m=new Map();
+  const peers=roomState.peers||{};
+  for(const uid of Object.keys(peers)){
+    const me=uid===store.pid;
+    const pr=me?myPr:(peers[uid]||{});
+    const p=pr.p;
+    if(!p)continue;
+    m.set(uid,{pid:uid,name:String(p.name||"Player").slice(0,16),hue:HUES[(Number(p.hue)|0)%HUES.length],t:Number(p.t)||0,pr,me});
+  }
+  if(R&&!m.has(store.pid)&&myPr.p)m.set(store.pid,{pid:store.pid,name:myPr.p.name,hue:HUES[(myPr.p.hue|0)%HUES.length],t:myPr.p.t,pr:myPr,me:true});
+  return [...m.values()].sort((a,b)=>(a.t-b.t)||(a.pid<b.pid?-1:1));
+}
+const byPid=pid=>players().find(p=>p.pid===pid);
+function leader(){return players()[0]}
+
+/* Firebase drops empty objects, empty arrays and null fields, so put them back. */
+function normal(g){
+  if(!g||typeof g!=="object"||!g.gid)return null;
+  const n={...g};
+  n.scores={...(g.scores||{})};n.names={...(g.names||{})};n.hues={...(g.hues||{})};
+  n.order=Array.isArray(g.order)?[...g.order]:Object.values(g.order||{});
+  n.deck=Array.isArray(g.deck)?[...g.deck]:Object.values(g.deck||{});
+  if(!n.deck.length)n.deck=[...CARDS.keys()];
+  n.round=Number(g.round)||1;n.di=Number(g.di)||0;n.card=Number(g.card)||0;
+  n.applied=g.applied||null;
+  if(g.results&&typeof g.results==="object"){
+    const rows=Array.isArray(g.results.rows)?g.results.rows:Object.values(g.results.rows||{});
+    n.results={...g.results,clue:g.results.clue||"",cs:Number(g.results.cs)||0,rows:rows.map(r=>({pid:r.pid,v:(r.v===undefined||r.v===null)?null:Number(r.v),s:Number(r.s)||0}))};
+  }else n.results=null;
+  return n;
+}
+function game(){return normal(roomState.game)}
+function nameOf(g,pid){const p=byPid(pid);return p?p.name:((g&&g.names&&g.names[pid])||"Someone")}
+function hueOf(g,pid){const p=byPid(pid);return p?p.hue:HUES[((g&&g.hues&&g.hues[pid])|0)%HUES.length]}
+
+function setPr(patch){
+  if("game" in patch){
+    const g=patch.game;delete patch.game;
+    roomState={...roomState,game:g};
+    if(R)R.setGame(g).catch(()=>{});
+  }
+  if(Object.keys(patch).length){
+    for(const k in patch){if(patch[k]===null)delete myPr[k];else myPr[k]=patch[k]}
+    if(R)R.presence(patch).catch(()=>{});
+  }
+  queue();
+}
+
+/* ---------- host logic (the earliest player in the room runs it) ---------- */
+function shuffled(n){const a=[...Array(n).keys()];for(let i=n-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+function newGame(){
+  const ps=players();
+  const g={gid:rid(),rid:rid(),phase:"play",round:1,order:ps.map(p=>p.pid),scores:{},names:{},hues:{},deck:shuffled(CARDS.length),di:0,results:null,applied:null};
+  ps.forEach(p=>{g.scores[p.pid]=0;g.names[p.pid]=p.name;g.hues[p.pid]=HUES.indexOf(p.hue)});
+  g.cluer=g.order[0];g.card=g.deck[0];
+  setPr({game:g});
+}
+function advance(g){
+  const n={...g,scores:{...g.scores}};
+  const present=new Set(players().map(p=>p.pid));
+  let i=n.order.indexOf(n.cluer),next=null;
+  for(let k=1;k<=n.order.length;k++){const c=n.order[(i+k)%n.order.length];if(present.has(c)){next=c;break}}
+  n.cluer=next||store.pid;n.round=g.round+1;n.di=(g.di+1)%n.deck.length;n.card=n.deck[n.di];n.rid=rid();n.results=null;
+  setPr({game:n});
+}
+function leaderTick(){
+  const L=leader();if(!L||!L.me||!R)return;
+  const g=game();
+  if(!g)return;
+  if(g.phase==="play"){
+    let changed=false;const n={...g,order:[...g.order],scores:{...g.scores},names:{...g.names},hues:{...g.hues}};
+    for(const p of players()){
+      if(!(p.pid in n.scores)){n.scores[p.pid]=0;n.order.push(p.pid);changed=true}
+      if(n.names[p.pid]!==p.name){n.names[p.pid]=p.name;changed=true}
+      const h=HUES.indexOf(p.hue);if(n.hues[p.pid]!==h){n.hues[p.pid]=h;changed=true}
+    }
+    const cl=byPid(n.cluer);
+    if(n.applied!==n.rid&&cl&&cl.pr.reveal&&cl.pr.reveal.rid===n.rid){
+      const target=clamp(cl.pr.reveal.target);
+      const clue=cl.pr.clue&&cl.pr.clue.rid===n.rid?String(cl.pr.clue.text||"").slice(0,40):"";
+      const rows=[];
+      for(const p of players()){
+        if(p.pid===n.cluer)continue;
+        const gs=p.pr.guess;
+        if(gs&&gs.rid===n.rid){const v=Math.round(clamp(gs.v));const s=pts(Math.abs(v-target));rows.push({pid:p.pid,v,s});n.scores[p.pid]=(n.scores[p.pid]||0)+s}
+        else rows.push({pid:p.pid,v:null,s:0});
+      }
+      const cs=rows.length?Math.round(rows.reduce((a,r)=>a+r.s,0)/rows.length):0;
+      n.scores[n.cluer]=(n.scores[n.cluer]||0)+cs;
+      n.results={rid:n.rid,target,clue,rows,cs};n.applied=n.rid;changed=true;
+    }
+    if(changed){setPr({game:n});return}
+    const done=n.applied===n.rid;
+    const wantNext=players().some(p=>p.pr.next===n.rid);
+    const wantSkip=players().some(p=>p.pr.skip===n.rid);
+    if(done&&wantNext){
+      const top=Math.max(...Object.values(n.scores));
+      if(top>=GOAL)setPr({game:{...n,phase:"over"}});else advance(n);
+    }else if(!done&&wantSkip&&!byPid(n.cluer))advance(n);
+  }else if(g.phase==="over"){
+    if(players().some(p=>p.pr.again===g.gid))newGame();
+  }
+}
+
+/* ---------- my role ---------- */
+function mineFor(g){
+  if(!store.mine||store.mine.rid!==g.rid){
+    store.mine={rid:g.rid,target:4+Math.floor(Math.random()*93),v:50,locked:false,clue:null};save();
+  }
+  return store.mine;
+}
+function cluerTick(g){
+  if(!g||g.phase!=="play"||g.cluer!==store.pid||g.applied===g.rid)return;
+  const m=mineFor(g);
+  if(!m.clue)return;
+  if(!(myPr.clue&&myPr.clue.rid===g.rid))setPr({clue:{rid:g.rid,text:m.clue}});
+  const gs=players().filter(p=>p.pid!==store.pid);
+  const locked=gs.filter(p=>p.pr.guess&&p.pr.guess.rid===g.rid&&p.pr.guess.locked);
+  if(m.revealed||(gs.length&&locked.length===gs.length))reveal(g);
+}
+function reveal(g){const m=mineFor(g);m.revealed=true;save();if(!(myPr.reveal&&myPr.reveal.rid===g.rid))setPr({reveal:{rid:g.rid,target:m.target}})}
+function reassert(){
+  const m=store.mine;if(!m)return;
+  const p={};
+  if(m.clue)p.clue={rid:m.rid,text:m.clue};
+  if(m.revealed)p.reveal={rid:m.rid,target:m.target};
+  if(m.touched)p.guess={rid:m.rid,v:m.v,locked:!!m.locked};
+  if(Object.keys(p).length)setPr(p);
+}
+
+/* ---------- dial drawing ---------- */
+const CX=110,CY=112,RR=100;
+const pt=(v,r=RR)=>{const a=Math.PI-(clamp(v)/100)*Math.PI;return [CX+r*Math.cos(a),CY-r*Math.sin(a)]};
+const f=n=>n.toFixed(2);
+function wedge(v1,v2,color){v1=clamp(v1);v2=clamp(v2);if(v2<=v1)return"";const[a,b]=pt(v1),[c,d]=pt(v2);return`<path d="M${CX} ${CY}L${f(a)} ${f(b)}A${RR} ${RR} 0 0 1 ${f(c)} ${f(d)}Z" fill="${color}"/>`}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function drawDial({target=null,needles=[],live=false}){
+  let s=`<defs><linearGradient id="sp" x1="0" x2="1"><stop offset="0" stop-color="var(--cool)" stop-opacity=".35"/><stop offset="1" stop-color="var(--hot)" stop-opacity=".35"/></linearGradient></defs>`;
+  s+=`<path d="M${CX-RR} ${CY}A${RR} ${RR} 0 0 1 ${CX+RR} ${CY}Z" fill="var(--face)" stroke="var(--ink)" stroke-width="3"/>`;
+  s+=`<path d="M${CX-RR+2} ${CY}A${RR-2} ${RR-2} 0 0 1 ${CX+RR-2} ${CY}Z" fill="url(#sp)"/>`;
+  if(target!==null){
+    s+=wedge(target-13.5,target+13.5,"var(--cool)")+wedge(target-8.5,target+8.5,"var(--warm)")+wedge(target-3.5,target+3.5,"var(--hot)");
+    const[a,b]=pt(target,RR-12);s+=`<text x="${f(a)}" y="${f(b+4)}" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="11" fill="#fff">4</text>`;
+  }
+  for(let i=0;i<=20;i++){const[a,b]=pt(i*5,RR),[c,d]=pt(i*5,RR-(i%5?5:9));s+=`<line x1="${f(a)}" y1="${f(b)}" x2="${f(c)}" y2="${f(d)}" stroke="var(--ink)" stroke-width="${i%5?1.2:2.2}"/>`}
+  for(const n of needles){
+    const[a,b]=pt(n.v,RR-16);
+    s+=`<line x1="${CX}" y1="${CY}" x2="${f(a)}" y2="${f(b)}" stroke="${n.color}" stroke-width="${n.me?5:3.5}" stroke-linecap="round"/>`;
+    s+=`<circle cx="${f(a)}" cy="${f(b)}" r="9" fill="${n.color}" stroke="var(--ink)" stroke-width="2"/><text x="${f(a)}" y="${f(b+3.6)}" text-anchor="middle" font-family="Nunito Sans,sans-serif" font-weight="800" font-size="10" fill="#fff">${esc(n.label)}</text>`;
+  }
+  s+=`<circle cx="${CX}" cy="${CY}" r="9" fill="var(--ink)"/>`;
+  const svg=$("dial");svg.innerHTML=s;svg.classList.toggle("live",live);
+}
+const initial=n=>esc((n||"?").trim().charAt(0).toUpperCase()||"?");
+
+/* ---------- screens ---------- */
+let rq=false;
+function queue(){if(rq)return;rq=true;Promise.resolve().then(()=>{rq=false;tick()})}
+function tick(){leaderTick();const g=game();cluerTick(g);render(g)}
+function show(v){for(const id of["vJoin","vPlay","vOff"])$(id).classList.toggle("hidden",id!==v)}
+function btn(id,text,on){const b=$(id);b.classList.toggle("hidden",!text);if(text){b.textContent=text;b.onclick=on;b.disabled=false}return b}
+function inviteLink(){return location.origin+location.pathname+"#"+String(store.code||"").toLowerCase()}
+async function invite(){
+  const url=inviteLink(),text=`Join my Dialed In room: ${store.code}`;
+  try{if(navigator.share){await navigator.share({title:"Dialed In",text,url});return}}catch(e){if(e&&e.name==="AbortError")return}
+  try{await navigator.clipboard.writeText(url);$("status").textContent="Invite link copied."}catch(e){$("status").textContent=url}
+}
+function render(g){
+  if(!store.code||!R)return;
+  show("vPlay");
+  $("codeTag").textContent=store.code;$("codeTag").classList.remove("hidden");
+  const ps=players();
+  const chips=[];const seen=new Set();
+  const list=g?Object.keys(g.scores).map(pid=>({pid,score:g.scores[pid]})):ps.map(p=>({pid:p.pid,score:null}));
+  ps.forEach(p=>{if(!list.some(x=>x.pid===p.pid))list.push({pid:p.pid,score:g?0:null})});
+  list.sort((a,b)=>(b.score||0)-(a.score||0));
+  for(const x of list){if(seen.has(x.pid))continue;seen.add(x.pid);
+    const here=ps.some(p=>p.pid===x.pid);
+    chips.push(`<span class="chip${g&&g.phase==="play"&&g.cluer===x.pid?" cl":""}${here?"":" away"}"><span class="dot" style="background:${hueOf(g,x.pid)}">${initial(nameOf(g,x.pid))}</span>${esc(nameOf(g,x.pid))}${x.pid===store.pid?" (you)":""}${x.score!==null?` <span class="pts">${x.score}</span>`:""}</span>`)}
+  $("chips").innerHTML=chips.join("");
+  const hide=id=>$(id).classList.add("hidden");
+  ["clueShow","clueBox","results","slider","invite"].forEach(hide);btn("primary");btn("secondary");
+  const L=leader();const iLead=L&&L.me;
+  if(!g||(g.phase!=="play"&&g.phase!=="over")){
+    $("card").children[0].textContent="Waiting room";$("card").children[1].textContent=`${ps.length} here`;
+    drawDial({needles:ps.map((p,i)=>({v:ps.length>1?10+80*i/(ps.length-1):50,color:p.hue,label:initial(p.name),me:p.me}))});
+    if(iLead){$("status").textContent=ps.length<2?`Share code ${store.code} so friends can join.`:`Everyone in? Start when ready.`;btn("primary","Start game",newGame).disabled=ps.length<2}
+    else $("status").textContent=`Waiting for ${L?L.name:"the host"} to start.`;
+    btn("invite","Send invite link",invite);
+    btn("secondary","Leave room",leave);
+    return;
+  }
+  if(g.phase==="over"){
+    const top=Math.max(...Object.values(g.scores));const win=Object.keys(g.scores).filter(p=>g.scores[p]===top).map(p=>nameOf(g,p));
+    $("card").children[0].textContent="Game over";$("card").children[1].textContent=`${top} points`;
+    drawDial({needles:[]});
+    $("status").textContent=`${win.join(" and ")} ${win.length>1?"win":"wins"}!`;
+    const asked=myPr.again===g.gid;
+    btn("primary",asked?"Waiting for everyone…":"Play again",()=>setPr({again:g.gid})).disabled=asked;
+    btn("secondary","Leave room",leave);
+    return;
+  }
+  const card=CARDS[(g.card|0)%CARDS.length];
+  $("card").children[0].textContent=card[0];$("card").children[1].textContent=card[1];
+  const cl=byPid(g.cluer);const cname=nameOf(g,g.cluer);
+  const amCluer=g.cluer===store.pid;
+  const clue=cl&&cl.pr.clue&&cl.pr.clue.rid===g.rid?String(cl.pr.clue.text||"").slice(0,40):null;
+  const guessers=ps.filter(p=>p.pid!==g.cluer);
+  const lockedN=guessers.filter(p=>p.pr.guess&&p.pr.guess.rid===g.rid&&p.pr.guess.locked).length;
+
+  if(g.results&&g.results.rid===g.rid){
+    const r=g.results;
+    $("clueShow").classList.remove("hidden");$("clueBy").textContent=`${cname}'s clue`;$("clueText").textContent=r.clue||"(no clue)";
+    drawDial({target:r.target,needles:r.rows.filter(x=>x.v!==null).map(x=>({v:x.v,color:hueOf(g,x.pid),label:initial(nameOf(g,x.pid)),me:x.pid===store.pid}))});
+    const lis=r.rows.map(x=>`<li><span class="dot" style="background:${hueOf(g,x.pid)}">${initial(nameOf(g,x.pid))}</span><span class="who">${esc(nameOf(g,x.pid))}${x.v===null?" (no guess)":""}</span><span class="p">+${x.s}</span></li>`);
+    lis.push(`<li><span class="dot" style="background:${hueOf(g,g.cluer)}">${initial(cname)}</span><span class="who">${esc(cname)}, clue giver</span><span class="p">+${r.cs}</span></li>`);
+    $("results").innerHTML=lis.join("");$("results").classList.remove("hidden");
+    const mine=r.rows.find(x=>x.pid===store.pid);
+    $("status").textContent=amCluer?(r.cs>=3?"Great clue.":r.cs>=2?"Not bad.":"Tough one."):!mine?"You're in from the next round.":mine.s===4?"Bullseye!":mine.s?`+${mine.s} for you.`:"Missed this one.";
+    const asked=myPr.next===g.rid;
+    const top=Math.max(...Object.values(g.scores));
+    btn("primary",asked?"Waiting for host…":top>=GOAL?"See final scores":"Next round",()=>setPr({next:g.rid})).disabled=asked;
+    return;
+  }
+  if(!cl){
+    drawDial({});
+    $("status").textContent=`${cname} left during their turn.`;
+    const asked=myPr.skip===g.rid;
+    btn("primary",asked?"Skipping…":`Skip ${cname}'s turn`,()=>setPr({skip:g.rid})).disabled=asked;
+    return;
+  }
+  if(amCluer){
+    const m=mineFor(g);
+    drawDial({target:m.target,needles:[]});
+    if(!m.clue){
+      $("clueBox").classList.remove("hidden");
+      $("status").textContent="Only you can see the target. Give a clue that points to it.";
+    }else{
+      $("clueShow").classList.remove("hidden");$("clueBy").textContent="Your clue";$("clueText").textContent=m.clue;
+      $("status").textContent=guessers.length?`${lockedN} of ${guessers.length} locked in`:"Waiting for someone to guess.";
+      btn("primary","Reveal now",()=>reveal(g)).disabled=!guessers.length;
+    }
+    return;
+  }
+  const m=mineFor(g);
+  if(!clue){
+    drawDial({});
+    $("status").textContent=`${cname} is thinking of a clue…`;
+    return;
+  }
+  $("clueShow").classList.remove("hidden");$("clueBy").textContent=`${cname}'s clue`;$("clueText").textContent=clue;
+  const meP=byPid(store.pid);
+  drawDial({needles:[{v:m.v,color:meP?meP.hue:"var(--hot)",label:initial(store.name),me:true}],live:!m.locked});
+  const sl=$("slider");sl.classList.remove("hidden");if(document.activeElement!==sl)sl.value=m.v;sl.disabled=!!m.locked;
+  $("status").textContent=m.locked?`Locked in. ${lockedN} of ${guessers.length} ready.`:"Turn the dial, then lock in.";
+  if(m.locked)btn("secondary","Change my guess",()=>{m.locked=false;save();setPr({guess:{rid:g.rid,v:m.v,locked:false}})});
+  else btn("primary","Lock in",()=>{m.locked=true;m.touched=true;save();setPr({guess:{rid:g.rid,v:m.v,locked:true}})});
+}
+
+/* ---------- input ---------- */
+function setGuess(v){
+  const g=game();if(!g||g.cluer===store.pid)return;const m=mineFor(g);if(m.locked)return;
+  m.v=Math.round(clamp(v));m.touched=true;save();
+  setPr({guess:{rid:g.rid,v:m.v,locked:false}});
+}
+function fromPointer(e){
+  const svg=$("dial");const b=svg.getBoundingClientRect();if(!b.width)return;
+  const x=(e.clientX-b.left)*220/b.width,y=(e.clientY-b.top)*124/b.height;
+  let a=Math.atan2(CY-y,x-CX);if(a<0)a=x<CX?Math.PI:0;
+  setGuess((Math.PI-a)/Math.PI*100);
+}
+let dragging=false;
+$("dial").addEventListener("pointerdown",e=>{if(!$("dial").classList.contains("live"))return;dragging=true;try{$("dial").setPointerCapture(e.pointerId)}catch(_){}fromPointer(e)});
+$("dial").addEventListener("pointermove",e=>{if(dragging)fromPointer(e)});
+for(const ev of["pointerup","pointercancel"])$("dial").addEventListener(ev,()=>{dragging=false});
+$("slider").addEventListener("input",e=>setGuess(e.target.value));
+$("sendClue").addEventListener("click",()=>{
+  const g=game();const t=$("clueIn").value.trim().slice(0,40);if(!g||!t)return;
+  const m=mineFor(g);m.clue=t;save();$("clueIn").value="";
+  setPr({clue:{rid:g.rid,text:t}});
+});
+$("clueIn").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendClue").click()});
+
+/* ---------- joining ---------- */
+function cleanName(){return $("name").value.trim().slice(0,16)}
+function joinErr(t){const e=$("joinErr");e.textContent=t||"";e.classList.toggle("hidden",!t)}
+let busy=false;
+function setBusy(on){busy=on;$("create").disabled=on;$("join").disabled=on}
+async function create(){
+  if(busy)return;const name=cleanName();
+  if(!name){joinErr("Add your name first.");$("name").focus();return}
+  setBusy(true);joinErr("");
+  try{
+    B.cleanup().catch(()=>{});
+    let code="";
+    for(let tries=0;tries<8;tries++){
+      code="";for(let i=0;i<4;i++)code+=LETTERS[Math.random()*LETTERS.length|0];
+      if(!(await B.roomExists(code)))break;
+    }
+    await enter(code);
+  }catch(e){joinErr("Couldn't reach the game server. Check your connection and try again.")}
+  finally{setBusy(false)}
+}
+async function joinExisting(){
+  if(busy)return;const code=$("joinCode").value.trim().toUpperCase();
+  if(!cleanName()){joinErr("Add your name first.");$("name").focus();return}
+  if(!/^[A-Z]{4}$/.test(code)){joinErr("Room codes are 4 letters.");return}
+  setBusy(true);joinErr("");
+  try{
+    if(!(await B.roomExists(code))){joinErr(`No room called ${code}. Check the code with the host.`);return}
+    await enter(code);
+  }catch(e){joinErr("Couldn't reach the game server. Check your connection and try again.")}
+  finally{setBusy(false)}
+}
+async function enter(code){
+  store.name=cleanName();
+  store.t=store.t||{};if(store.code!==code||!store.t[code])store.t[code]=Date.now();
+  store.code=code;save();
+  if(location.hash!=="#"+code.toLowerCase())try{history.replaceState(null,"","#"+code.toLowerCase())}catch(e){}
+  await connect();
+}
+async function connect(){
+  show("vOff");$("offTitle").textContent="Connecting…";$("offText").textContent="Finding the other players.";
+  const hueIdx=(typeof store.hue==="number")?store.hue:(store.hue=Math.floor(Math.random()*HUES.length));save();
+  myPr={p:{name:store.name,hue:hueIdx,t:store.t[store.code]}};
+  roomState={peers:{},game:null};
+  try{
+    R=await B.join(store.code,myPr,st=>{roomState=st;queue()},()=>{R=null;lost()});
+  }catch(e){R=null;lost();return}
+  reassert();
+  queue();
+}
+function lost(){
+  show("vOff");
+  $("offTitle").textContent="Lost the connection";
+  $("offText").textContent="Check your internet, then open the invite link again.";
+  store.code=null;save();
+  addBack();
+}
+function addBack(){
+  if($("vOff").querySelector("button"))return;
+  const b=document.createElement("button");b.className="alt";b.textContent="Back";b.onclick=()=>{b.remove();show("vJoin")};
+  $("vOff").querySelector(".panel").appendChild(b);
+}
+async function leave(){
+  const r=R;R=null;roomState={peers:{},game:null};myPr={};store.code=null;store.mine=null;save();
+  try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
+  $("codeTag").classList.add("hidden");show("vJoin");
+  if(r)try{await r.leave()}catch(e){}
+}
+$("create").addEventListener("click",create);
+$("join").addEventListener("click",joinExisting);
+$("joinCode").addEventListener("keydown",e=>{if(e.key==="Enter")$("join").click()});
+
+const PROBLEMS={
+  config:["Almost ready","The Firebase settings haven't been added yet. Paste them into config.js (the README shows how)."],
+  anon:["One setting to turn on","Turn on Anonymous sign-in in Firebase (Authentication, then Sign-in method), then reload."],
+  load:["Couldn't load the game","Check your connection and reload. If you opened the file straight from your computer, open it through the website instead."],
+  net:["Couldn't reach the game server","Check your connection and reload."]
+};
+let started=false;
+function start(backend,problem){
+  if(started)return;started=true;
+  if(!backend){
+    const [t,x]=PROBLEMS[problem]||PROBLEMS.net;
+    show("vOff");$("offTitle").textContent=t;$("offText").textContent=x;return;
+  }
+  B=backend;store.pid=B.uid;save();
+  if(store.name)$("name").value=store.name;
+  const h=(location.hash||"").slice(1).toUpperCase();
+  if(/^[A-Z]{4}$/.test(h)){
+    $("joinCode").value=h;
+    if(store.name&&store.code===h){connect();return}
+    store.code=null;save();
+  }else if(store.code&&store.name){connect();return}
+  show("vJoin");
+}
+setTimeout(()=>{if(!started)start(null,"load")},20000);
+window.DialedIn={start,_debug:()=>({store,roomState,myPr,players:players(),game:game()})};
+})();

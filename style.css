@@ -1,0 +1,51 @@
+:root{color-scheme:light dark;--bg:light-dark(#ffd23f,#1f1a10);--ink:light-dark(#1c1b22,#fff3d6);--face:light-dark(#fffaf0,#2e2716);--soft:light-dark(#fff0b8,#3a3120);--mute:light-dark(#5a5348,#cbbf9e);--hot:#ff4f2e;--warm:#ff9f1c;--cool:#2ec4b6}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+main{max-width:560px;margin:0 auto;padding:12px 16px 40px}
+h1,h2,.big{font-family:Fredoka,"Nunito Sans",sans-serif;line-height:1.05;margin:0}
+h1{font-size:44px;font-weight:700;letter-spacing:-.5px}
+h2{font-size:24px;font-weight:600}
+header{display:flex;align-items:center;gap:10px;padding:6px 0 10px}
+header .logo{width:40px;height:40px;flex:none}
+header h1{font-size:28px}
+header .code{margin-inline-start:auto;font-family:Fredoka,sans-serif;font-weight:600;font-size:18px;background:var(--ink);color:var(--bg);padding:4px 12px;border-radius:999px}
+.panel{background:var(--face);border:3px solid var(--ink);border-radius:22px;padding:18px;box-shadow:6px 6px 0 var(--ink)}
+.panel p{margin:0}
+.stack>*+*{margin-top:14px}
+label{display:block;font-weight:800;margin-bottom:6px}
+input[type=text]{width:100%;font:600 18px/1.2 "Nunito Sans",sans-serif;padding:12px 14px;border:3px solid var(--ink);border-radius:14px;background:var(--face);color:var(--ink)}
+input[type=text]:focus-visible,button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+button{font:700 18px/1 Fredoka,"Nunito Sans",sans-serif;min-height:52px;padding:12px 18px;border:3px solid var(--ink);border-radius:16px;background:var(--hot);color:#fff;cursor:pointer;box-shadow:4px 4px 0 var(--ink);width:100%}
+button:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink)}
+button.alt{background:var(--face);color:var(--ink)}
+button:disabled{opacity:.45;cursor:default;transform:none}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.hero{text-align:center;padding:16px 0 4px}
+.hero p{margin:8px auto 0;max-width:30em;color:var(--mute);font-weight:600}
+.or{text-align:center;font-weight:800;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:var(--face);border:2px solid var(--ink);border-radius:999px;padding:4px 10px 4px 4px;font-weight:800;font-size:15px}
+.dot{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:12px;font-weight:800}
+.chip .pts{font-family:Fredoka,sans-serif;font-weight:600}
+.chip.cl{outline:3px solid var(--hot);outline-offset:1px}
+.chip.away{opacity:.45}
+.card{display:flex;justify-content:space-between;gap:10px;font-family:Fredoka,sans-serif;font-weight:600;font-size:20px;line-height:1.1;margin:14px 0 4px}
+.card span:last-child{text-align:end}
+.card .l{color:var(--cool)}.card .r{color:var(--hot)}
+.dialwrap{position:relative}
+svg#dial{display:block;width:100%;height:auto;touch-action:none;user-select:none;-webkit-user-select:none}
+svg#dial.live{cursor:grab}
+input[type=range]{width:100%;accent-color:var(--hot);height:36px}
+.clue{font-family:Fredoka,sans-serif;font-weight:700;font-size:34px;text-align:center;line-height:1.1;overflow-wrap:anywhere}
+.clue small{display:block;font:800 14px "Nunito Sans",sans-serif;color:var(--mute);margin-bottom:4px}
+.status{text-align:center;font-weight:700;color:var(--mute);min-height:1.5em}
+.results{list-style:none;margin:0;padding:0}
+.results li{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:2px dashed var(--soft);font-weight:700}
+.results li:last-child{border:0}
+.results .who{flex:1}
+.results .p{font-family:Fredoka,sans-serif;font-size:22px}
+.err{background:var(--hot);color:#fff;border-radius:14px;padding:10px 14px;font-weight:700}
+.hidden{display:none!important}
+.how{margin-top:22px;font-size:15px}
+.how ol{padding-inline-start:20px;margin:6px 0 0}
+.how b{font-family:Fredoka,sans-serif;font-weight:600}

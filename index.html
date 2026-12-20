@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dialed In</title>
+<meta name="description" content="A party guessing game for phones. One clue, everyone turns their dial.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23fffaf0' stroke='%231c1b22' stroke-width='3'/%3E%3Cpath d='M8 24a12 12 0 0 1 24 0' fill='none' stroke='%232ec4b6' stroke-width='5'/%3E%3Cpath d='M20 24 28 13' stroke='%23ff4f2e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+<header>
+<svg class="logo" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18" fill="var(--face)" stroke="var(--ink)" stroke-width="3"/><path d="M8 24a12 12 0 0 1 24 0" fill="none" stroke="var(--cool)" stroke-width="5"/><path d="M20 24 28 13" stroke="var(--hot)" stroke-width="4" stroke-linecap="round"/><circle cx="20" cy="24" r="3.5" fill="var(--ink)"/></svg>
+<h1>Dialed In</h1>
+<span class="code hidden" id="codeTag"></span>
+</header>
+
+<section id="vJoin" class="stack hidden">
+<div class="hero">
+<h2>One clue. Everyone turns their dial.</h2>
+<p>Get the group on the same room code, each on your own phone, then take turns giving clues.</p>
+</div>
+<div class="panel stack">
+<div><label for="name">Your name</label><input type="text" id="name" maxlength="16" autocomplete="nickname" placeholder="Mo"></div>
+<button id="create">Start a new room</button>
+<div class="or">or join a friend</div>
+<div class="row"><input type="text" id="joinCode" maxlength="4" autocapitalize="characters" placeholder="ABCD" aria-label="Room code"><button id="join" class="alt">Join</button></div>
+<div id="joinErr" class="err hidden"></div>
+</div>
+<div class="how">
+<b>How it plays</b>
+<ol>
+<li>Each round shows two opposite ideas, like "Boring snack" and "Exciting snack".</li>
+<li>The clue giver sees a hidden spot on the dial and types one clue that points to it.</li>
+<li>Everyone else turns their own dial to where they think the spot is, then locks in.</li>
+<li>Bullseye is 4 points, close is 3, nearby is 2. The clue giver gets the group's average. First to 15 wins.</li>
+</ol>
+</div>
+</section>
+
+<section id="vPlay" class="hidden">
+<div class="chips" id="chips"></div>
+<div class="card" id="card"><span class="l"></span><span class="r"></span></div>
+<div class="dialwrap"><svg id="dial" viewBox="0 0 220 124" role="img" aria-label="Dial"></svg></div>
+<input type="range" id="slider" min="0" max="100" step="1" value="50" class="hidden" aria-label="Your guess">
+<div class="stack" id="ctl">
+<div class="clue hidden" id="clueShow"><small id="clueBy"></small><span id="clueText"></span></div>
+<div class="status" id="status"></div>
+<div id="clueBox" class="stack hidden"><input type="text" id="clueIn" maxlength="40" placeholder="Your clue" aria-label="Your clue"><button id="sendClue">Send clue</button></div>
+<ul class="results hidden" id="results"></ul>
+<button id="primary" class="hidden"></button>
+<button id="invite" class="alt hidden">Send invite link</button>
+<button id="secondary" class="alt hidden"></button>
+</div>
+</section>
+
+<section id="vOff" class="stack">
+<div class="panel stack">
+<h2 id="offTitle">Loading…</h2>
+<p id="offText">Getting the game ready.</p>
+</div>
+</section>
+</main>
+<script src="game.js"></script>
+<script type="module" src="firebase.js"></script>
+</body>
+</html>

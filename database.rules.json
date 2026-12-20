@@ -1,0 +1,29 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      ".read": "auth != null",
+      ".indexOn": ["updated"],
+      "$code": {
+        ".validate": "$code.matches(/^[A-Z]{4}$/)",
+        ".write": "auth != null && !newData.exists() && data.child('updated').isNumber() && data.child('updated').val() < now - 43200000",
+        "updated": {
+          ".write": "auth != null",
+          ".validate": "newData.isNumber() && newData.val() <= now"
+        },
+        "game": {
+          ".write": "auth != null && data.parent().child('peers').child(auth.uid).exists()",
+          ".validate": "newData.hasChildren(['gid', 'phase', 'rid'])"
+        },
+        "peers": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChild('p')"
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

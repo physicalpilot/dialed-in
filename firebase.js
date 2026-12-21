@@ -7,8 +7,8 @@ import {
   getDatabase, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp,
   query, orderByChild, endAt, limitToFirst, connectDatabaseEmulator
 } from "./vendor/firebase-database.js";
-import { firebaseConfig } from "./config.js?v=8";
-import { createBackend } from "./backend.js?v=8";
+import { firebaseConfig } from "./config.js?v=9";
+import { createBackend } from "./backend.js?v=9";
 
 const fb = { signInAnonymously, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp, query, orderByChild, endAt, limitToFirst };
 

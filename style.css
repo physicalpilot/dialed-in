@@ -38,8 +38,16 @@ h3{font-size:15px;color:var(--gold)}
   position:relative;font-family:"Bungee Shade",var(--display);font-size:30px;color:var(--gold);
   text-shadow:0 0 10px rgba(255,201,74,.55);
 }
+.marquee .hright{position:relative;margin-inline-start:auto;display:flex;align-items:center;gap:8px}
+.mute{width:40px;height:40px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;flex:none;
+  background:var(--velvet);color:var(--gold);border:2px solid var(--gold);box-shadow:0 0 10px rgba(255,201,74,.35)}
+.mute svg{width:22px;height:22px}
+.mute .x{display:none}
+.mute.off{color:var(--mute);border-color:var(--line);box-shadow:none}
+.mute.off .x{display:inline}.mute.off .waves{display:none}
+.mute:active{transform:scale(.94);box-shadow:none}
 .marquee .code{
-  position:relative;margin-inline-start:auto;font-family:var(--display);font-size:17px;letter-spacing:2px;
+  position:relative;font-family:var(--display);font-size:17px;letter-spacing:2px;
   color:var(--stage);background:var(--gold);padding:5px 12px;border-radius:10px;
   box-shadow:0 3px 0 #a8650e,0 0 14px rgba(255,201,74,.5);
 }

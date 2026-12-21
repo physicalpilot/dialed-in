@@ -242,7 +242,34 @@ async function invite(){
   try{if(navigator.share){await navigator.share({title:"Dialed In",text,url});return}}catch(e){if(e&&e.name==="AbortError")return}
   try{await navigator.clipboard.writeText(url);$("status").textContent="Invite link copied."}catch(e){$("status").textContent=url}
 }
+/* ---------- music ---------- */
+let stungRid=null,stungWin=null;
+function music(g){
+  const M=window.DialedMusic;if(!M)return;
+  if(!g||!R){M.setMood("lobby");return}
+  const revealed=g.results&&g.results.rid===g.rid;
+  M.setMood(g.phase==="play"&&!revealed?"guess":"lobby");
+  if(g.phase==="over"){
+    if(stungWin!==g.gid){stungWin=g.gid;M.sting("win")}
+    return;
+  }
+  if(revealed&&stungRid!==g.rid){
+    stungRid=g.rid;
+    const r=g.results;let kind=null;
+    if(g.cluer===store.pid)kind=r.cs>=3?"bullseye":r.cs>=2?"good":"miss";
+    else{const mine=r.rows.find(x=>x.pid===store.pid);if(mine)kind=mine.s===4?"bullseye":mine.s?"good":"miss"}
+    if(kind)M.sting(kind);
+  }
+}
+if(window.DialedMusic){
+  const mb=$("muteBtn");
+  window.DialedMusic.onChange(m=>{mb.classList.toggle("off",m);mb.setAttribute("aria-pressed",String(m));mb.setAttribute("aria-label",m?"Music off":"Music on")});
+  mb.addEventListener("click",()=>window.DialedMusic.toggle());
+  if(!window.DialedMusic.supported)mb.classList.add("hidden");
+}else $("muteBtn").classList.add("hidden");
+
 function render(g){
+  music(g);
   if(!store.code||!R)return;
   show("vPlay");
   $("codeTag").textContent=store.code;$("codeTag").classList.remove("hidden");

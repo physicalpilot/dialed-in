@@ -55,7 +55,7 @@ export async function createBackend(fb, { auth, db }) {
     const roomRef = fb.ref(db, `rooms/${code}`);
     const meRef = fb.ref(db, `rooms/${code}/peers/${uid}`);
     const current = clean(presence) || {};
-    let alive = true, connected = false, peers = {}, alone = null;
+    let alive = true, connected = false, loaded = false, peers = {}, alone = null;
 
     const touch = () => fb.set(fb.ref(db, `rooms/${code}/updated`), fb.serverTimestamp()).catch(() => {});
 
@@ -65,7 +65,8 @@ export async function createBackend(fb, { auth, db }) {
     const wipe = () => ({ [`peers/${uid}`]: null, game: null, updated: null });
     let chain = Promise.resolve();
     function armDisconnect(force) {
-      const nowAlone = Object.keys(peers).every(k => k === uid);
+      // Until the room has loaded we don't know who else is here, so never assume we're alone.
+      const nowAlone = loaded && Object.keys(peers).every(k => k === uid);
       if (!force && nowAlone === alone) return chain;
       alone = nowAlone;
       chain = chain.then(async () => {
@@ -90,7 +91,7 @@ export async function createBackend(fb, { auth, db }) {
     const offRoom = fb.onValue(roomRef, snap => {
       if (!alive) return;
       const v = snap.val() || {};
-      peers = v.peers || {};
+      peers = v.peers || {}; loaded = true;
       // If the room vanished under us while we're still here, put ourselves back.
       if (connected && !peers[uid]) { fb.set(meRef, current).catch(() => {}); peers = { ...peers, [uid]: current }; }
       armDisconnect(false);
@@ -104,6 +105,7 @@ export async function createBackend(fb, { auth, db }) {
     function stop() { alive = false; offConn(); offRoom(); }
 
     await fb.set(meRef, current);
+    fb.onDisconnect(meRef).remove().catch(() => {});   // also queued here, in case the connected event came first
     touch();
 
     return {

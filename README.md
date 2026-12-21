@@ -15,6 +15,7 @@ Everyone plays on their own phone. The host starts a room, gets a 4-letter code 
 | `index.html`, `style.css` | The page and the look |
 | `game.js` | Game rules, turns, scoring, screens and the 60 cards. `REVEAL_AFTER_SECONDS` at the top sets how long the clue giver waits before "Reveal now" shows (60) |
 | `backend.js` | Room sync with Firebase (who's in the room, the shared game) |
+| `music.js` | Original background music and reveal sounds, made in the browser (no audio files). `VOLUME` at the top sets loudness |
 | `firebase.js` | Starts Firebase and hands it to the game |
 | `config.js` | Your Firebase settings go here |
 | `database.rules.json` | Security rules to paste into Firebase |
@@ -86,7 +87,11 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, bump the `?v=4` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, bump the `?v=5` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+
+## Music
+
+An original game-show loop plays after your first tap: bouncy in the lobby and between rounds, quieter and tense while people guess. Reveals play a bullseye fanfare, a short "close" chime or a miss sound, and the winner gets a fanfare. The speaker button in the top corner mutes it, and each phone remembers that.
 
 ## Rooms and reloads
 

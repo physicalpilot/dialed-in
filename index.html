@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23fffaf0' stroke='%231c1b22' stroke-width='3'/%3E%3Cpath d='M8 24a12 12 0 0 1 24 0' fill='none' stroke='%232ec4b6' stroke-width='5'/%3E%3Cpath d='M20 24 28 13' stroke='%23ff4f2e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Bungee+Shade&family=Nunito+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <main>
@@ -17,6 +17,7 @@
 <h1>Dialed&nbsp;In</h1>
 <div class="hright">
 <span class="code hidden" id="codeTag"></span>
+<button id="settingsBtn" class="mute" type="button" aria-label="Sound settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="16" cy="7" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="10" cy="17" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
 <button id="muteBtn" class="mute" type="button" aria-label="Music on" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path class="x" d="M16 9l5 6M21 9l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
 </div>
 </header>
@@ -48,13 +49,14 @@
 
 <section id="vPlay" class="hidden">
 <section class="board panel" aria-label="Scores"><h3 id="boardHead"></h3><ol id="boardList"></ol></section>
+<div class="cat hidden" id="cardCat"></div>
 <div class="card" id="card"><span class="l"></span><span class="r"></span></div>
 <div class="dialwrap"><svg id="dial" viewBox="0 0 220 124" role="img" aria-label="Dial"></svg></div>
 <input type="range" id="slider" min="0" max="100" step="1" value="50" class="hidden" aria-label="Your guess">
 <div class="stack" id="ctl">
 <div class="clue hidden" id="clueShow"><small id="clueBy"></small><span id="clueText"></span></div>
 <div class="status" id="status"></div>
-<div id="clueBox" class="stack hidden"><textarea id="clueIn" rows="2" placeholder="Your clue" aria-label="Your clue" enterkeyhint="send"></textarea><button id="sendClue">Send clue</button></div>
+<div id="clueBox" class="stack hidden"><textarea id="clueIn" rows="2" placeholder="Your clue" aria-label="Your clue" enterkeyhint="send"></textarea><button id="sendClue">Send clue</button><button id="shuffle" class="alt" type="button">New card</button></div>
 <ul class="results hidden" id="results"></ul>
 <button id="primary" class="hidden"></button>
 <button id="invite" class="alt hidden">Send invite link</button>
@@ -63,6 +65,16 @@
 </div>
 </section>
 
+<div id="settingsPanel" class="settings panel stack hidden" role="dialog" aria-label="Sound settings">
+<h3>Sound</h3>
+<label for="volMusic">Music <span id="volMusicVal"></span></label>
+<input type="range" id="volMusic" min="0" max="100" step="1">
+<label for="volSfx">Effects <span id="volSfxVal"></span></label>
+<input type="range" id="volSfx" min="0" max="100" step="1">
+<label class="check"><input type="checkbox" id="muteAll"> Mute everything</label>
+<button id="settingsDone" class="alt" type="button">Done</button>
+</div>
+
 <section id="vOff" class="stack">
 <div class="panel stack">
 <h2 id="offTitle">Loading…</h2>
@@ -70,8 +82,11 @@
 </div>
 </section>
 </main>
-<script src="music.js?v=5"></script>
-<script src="game.js?v=5"></script>
-<script type="module" src="firebase.js?v=5"></script>
+<div id="emojiBar" class="emojis hidden" aria-label="Reactions"></div>
+<div id="floats" aria-hidden="true"></div>
+<script src="music.js?v=7"></script>
+<script src="cards.js?v=7"></script>
+<script src="game.js?v=7"></script>
+<script type="module" src="firebase.js?v=7"></script>
 </body>
 </html>

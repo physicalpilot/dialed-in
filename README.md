@@ -15,7 +15,8 @@ Everyone plays on their own phone. The host starts a room, gets a 4-letter code 
 | `index.html`, `style.css` | The page and the look |
 | `game.js` | Game rules, turns, scoring, screens and the 60 cards. `REVEAL_AFTER_SECONDS` at the top sets how long the clue giver waits before "Reveal now" shows (60) |
 | `backend.js` | Room sync with Firebase (who's in the room, the shared game) |
-| `music.js` | Original background music and reveal sounds, made in the browser (no audio files). `VOLUME` at the top sets loudness |
+| `cards.js` | The deck: about 340 cards in 19 categories. Add new cards at the end |
+| `music.js` | Original background music and reveal sounds, made in the browser (no audio files). `MUSIC_MAX`, `SFX_MAX` and `STING_MAX` at the top set the loudest each can go |
 | `firebase.js` | Starts Firebase and hands it to the game |
 | `config.js` | Your Firebase settings go here |
 | `database.rules.json` | Security rules to paste into Firebase |
@@ -87,11 +88,17 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, bump the `?v=5` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, bump the `?v=7` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
 
 ## Music
 
-An original game-show loop plays after your first tap: bouncy in the lobby and between rounds, quieter and tense while people guess. Reveals play a bullseye fanfare, a short "close" chime or a miss sound, and the winner gets a fanfare. The speaker button in the top corner mutes it, and each phone remembers that.
+An original game-show loop plays after your first tap: bouncy in the lobby and between rounds, quieter and tense while people guess. Reveals play a bullseye fanfare, a short "close" chime or a miss sound, and the winner gets a fanfare. Every button has its own short sound, the dial ticks softly as it passes each notch, and you hear a chime when someone joins or locks in. The speaker button in the top corner mutes all of it, and each phone remembers that. The sliders button next to it sets Music and Effects volume.
+
+## In the game
+
+- **New card:** the clue giver can swap the card as often as they like until they send a clue.
+- **Emoji reactions:** tap the emoji bar at the bottom any time in a room. They float up on every phone.
+- **Sound settings:** the sliders button in the top corner has Music and Effects volume and Mute everything. Each phone remembers them.
 
 ## Rooms and reloads
 

@@ -1,7 +1,8 @@
 /* Dialed In: game logic and screens. The network side lives in backend.js. */
 (function(){
 "use strict";
-const CARDS=[
+// The deck lives in cards.js (about 340 cards in many categories). This short list is only a fallback.
+const CARDS=(window.DIALED_CARDS&&window.DIALED_CARDS.length)?window.DIALED_CARDS:[
 ["Boring snack","Exciting snack"],["Cheap date","Fancy date"],["Easy to draw","Hard to draw"],["Mild","Spicy"],
 ["Useless superpower","Amazing superpower"],["Calm job","Stressful job"],["Smells bad","Smells great"],["Tiny","Huge"],
 ["Old-school","Futuristic"],["Quiet","Loud"],["Forgettable movie","Unforgettable movie"],["Bad gift","Perfect gift"],
@@ -76,7 +77,7 @@ function normal(g){
   n.deck=Array.isArray(g.deck)?[...g.deck]:Object.values(g.deck||{});
   if(!n.deck.length)n.deck=[...CARDS.keys()];
   n.round=Number(g.round)||1;n.di=Number(g.di)||0;n.card=Number(g.card)||0;
-  n.applied=g.applied||null;
+  n.applied=g.applied||null;n.shuffles=Number(g.shuffles)||0;
   if(g.results&&typeof g.results==="object"){
     const rows=Array.isArray(g.results.rows)?g.results.rows:Object.values(g.results.rows||{});
     n.results={...g.results,clue:g.results.clue||"",cs:Number(g.results.cs)||0,rows:rows.map(r=>({pid:r.pid,v:(r.v===undefined||r.v===null)?null:Number(r.v),s:Number(r.s)||0}))};
@@ -114,7 +115,7 @@ function advance(g){
   const present=new Set(players().map(p=>p.pid));
   let i=n.order.indexOf(n.cluer),next=null;
   for(let k=1;k<=n.order.length;k++){const c=n.order[(i+k)%n.order.length];if(present.has(c)){next=c;break}}
-  n.cluer=next||store.pid;n.round=g.round+1;n.di=(g.di+1)%n.deck.length;n.card=n.deck[n.di];n.rid=rid();n.results=null;
+  n.cluer=next||store.pid;n.round=g.round+1;n.di=(g.di+1)%n.deck.length;n.card=n.deck[n.di];n.rid=rid();n.results=null;n.shuffles=0;
   setPr({game:n});
 }
 function leaderTick(){
@@ -129,6 +130,11 @@ function leaderTick(){
       const h=HUES.indexOf(p.hue);if(n.hues[p.pid]!==h){n.hues[p.pid]=h;changed=true}
     }
     const cl=byPid(n.cluer);
+    // The clue giver asked for a different card (only before they've given a clue).
+    const sh=cl&&cl.pr.shuffle;
+    if(sh&&sh.rid===n.rid&&Number(sh.n)>n.shuffles&&!(cl.pr.clue&&cl.pr.clue.rid===n.rid)&&n.applied!==n.rid){
+      n.shuffles=Number(sh.n);n.di=(n.di+1)%n.deck.length;n.card=n.deck[n.di];changed=true;
+    }
     if(n.applied!==n.rid&&cl&&cl.pr.reveal&&cl.pr.reveal.rid===n.rid){
       const target=clamp(cl.pr.reveal.target);
       const clue=cl.pr.clue&&cl.pr.clue.rid===n.rid?String(cl.pr.clue.text||""):"";
@@ -242,6 +248,80 @@ async function invite(){
   try{if(navigator.share){await navigator.share({title:"Dialed In",text,url});return}}catch(e){if(e&&e.name==="AbortError")return}
   try{await navigator.clipboard.writeText(url);$("status").textContent="Invite link copied."}catch(e){$("status").textContent=url}
 }
+/* ---------- sound effects ---------- */
+const sfx=k=>{if(window.DialedMusic)window.DialedMusic.sfx(k)};
+// Every button makes a sound. Read the label before the click handler changes it.
+document.addEventListener("click",e=>{
+  const b=e.target.closest&&e.target.closest("button");if(!b||b.disabled||b.id==="muteBtn")return;
+  const label=b.textContent.trim();
+  if(b.classList.contains("emo")||b.id==="settingsBtn"||b.closest("#settingsPanel"))return;  // these have their own sounds
+  const byId={create:"start",rejoin:"start",join:"join",sendClue:"send",invite:"invite",leaveSmall:"leave",shuffle:"shuffle"}[b.id];
+  const byLabel=label==="Lock in"?"lock":label==="Change my guess"?"unlock":label==="Reveal now"?"reveal":
+    /^(Next round|See final scores|Skip )/.test(label)?"next":/^(Start game|Play again)$/.test(label)?"start":label==="Leave room"?"leave":null;
+  sfx(byId||byLabel||"click");
+},true);
+// Others joining and locking in.
+let heardRoom=null,heardPids=new Set(),heardLocks=new Set(),heardClue=null;
+const lockKeys=(g,ps)=>new Set(g&&g.phase==="play"?ps.filter(p=>p.pid!==store.pid&&p.pr.guess&&p.pr.guess.rid===g.rid&&p.pr.guess.locked).map(p=>p.pid+":"+g.rid):[]);
+const clueKey=(g,ps)=>{if(!g||g.phase!=="play")return null;const c=ps.find(p=>p.pid===g.cluer);return c&&c.pr.clue&&c.pr.clue.rid===g.rid?g.rid:null};
+function roomSounds(g,ps){
+  if(!R){heardRoom=null;return}
+  const pids=new Set(ps.map(p=>p.pid));
+  if(heardRoom!==store.code){                         // no sounds for people already here
+    if(!Object.keys(roomState.peers||{}).length)return;  // wait until the room has loaded
+    heardRoom=store.code;heardPids=pids;heardLocks=lockKeys(g,ps);heardClue=clueKey(g,ps);return;
+  }
+  for(const pid of pids)if(!heardPids.has(pid)&&pid!==store.pid){sfx("playerJoin");break}
+  heardPids=pids;
+  if(g&&g.phase==="play"){
+    const locked=lockKeys(g,ps);
+    for(const k of locked)if(!heardLocks.has(k)){sfx("otherLock");break}
+    heardLocks=locked;
+    const ck=clueKey(g,ps);                            // the clue just came in
+    if(ck&&ck!==heardClue&&g.cluer!==store.pid)sfx("clueIn");
+    heardClue=ck;
+  }
+  reactions(ps);
+}
+
+/* ---------- emoji reactions ---------- */
+const EMOJIS=["😂","🔥","😮","👏","💀","🎯"];
+const REACT_SEND_MS=300, REACT_MAX_PER_SEND=8, MAX_FLOATS=40;
+let reactPending=[],reactTimer=null,reactN=0,lastPop=0;
+const seenReact={};
+function floatEmoji(e){
+  const layer=$("floats");if(!layer||layer.childElementCount>=MAX_FLOATS)return;
+  const s=document.createElement("span");s.className="float";s.textContent=e;
+  s.style.left=(8+Math.random()*84)+"%";s.style.setProperty("--drift",(Math.random()*60-30)+"px");
+  s.style.animationDuration=(1.6+Math.random()*0.8)+"s";
+  layer.appendChild(s);setTimeout(()=>s.remove(),2600);
+}
+function sendReacts(){
+  reactTimer=null;if(!R||!reactPending.length)return;
+  const batch=reactPending.splice(0,REACT_MAX_PER_SEND);
+  reactN=Math.max(reactN+1,Date.now());R.presence({react:{n:reactN,e:batch.join(" ")}}).catch(()=>{});
+  if(reactPending.length)reactTimer=setTimeout(sendReacts,REACT_SEND_MS);
+}
+function react(e){
+  if(!EMOJIS.includes(e))return;
+  floatEmoji(e);
+  const now=Date.now();if(now-lastPop>90){lastPop=now;sfx("pop")}
+  if(reactPending.length<24)reactPending.push(e);   // a burst beyond this is just for show on your own phone
+  if(!reactTimer)reactTimer=setTimeout(sendReacts,REACT_SEND_MS);
+}
+function reactions(ps){
+  for(const p of ps){
+    if(p.me)continue;const r=p.pr.react;const n=r?Number(r.n)||0:0;
+    if(!(p.pid in seenReact)){seenReact[p.pid]=n;continue}   // don't replay old ones
+    if(n>seenReact[p.pid]){
+      seenReact[p.pid]=n;
+      String(r.e||"").split(" ").filter(x=>EMOJIS.includes(x)).slice(0,REACT_MAX_PER_SEND).forEach((e,i)=>setTimeout(()=>floatEmoji(e),i*90));
+    }
+  }
+}
+$("emojiBar").innerHTML=EMOJIS.map(e=>`<button type="button" class="emo" aria-label="React ${e}">${e}</button>`).join("");
+$("emojiBar").addEventListener("click",e=>{const b=e.target.closest(".emo");if(b)react(b.textContent)});
+
 /* ---------- music ---------- */
 let stungRid=null,stungWin=null;
 function music(g){
@@ -261,6 +341,19 @@ function music(g){
     if(kind)M.sting(kind);
   }
 }
+/* ---------- sound settings ---------- */
+if(window.DialedMusic&&window.DialedMusic.supported){
+  const M=window.DialedMusic,panel=$("settingsPanel");
+  const sync=()=>{const v=M.getVolumes();$("volMusic").value=Math.round(v.music*100);$("volSfx").value=Math.round(v.sfx*100);$("muteAll").checked=M.isMuted();
+    $("volMusicVal").textContent=$("volMusic").value+"%";$("volSfxVal").textContent=$("volSfx").value+"%"};
+  $("settingsBtn").addEventListener("click",()=>{sync();panel.classList.toggle("hidden")});
+  $("settingsDone").addEventListener("click",()=>panel.classList.add("hidden"));
+  $("volMusic").addEventListener("input",e=>{M.setVolume("music",e.target.value/100);sync()});
+  let lastPreview=0;
+  $("volSfx").addEventListener("input",e=>{M.setVolume("sfx",e.target.value/100);sync();const n=Date.now();if(n-lastPreview>150){lastPreview=n;M.sfx("click")}});
+  $("muteAll").addEventListener("change",e=>{if(e.target.checked!==M.isMuted())M.toggle();sync()});
+  M.onChange(sync);
+}else{$("settingsBtn").classList.add("hidden")}
 if(window.DialedMusic){
   const mb=$("muteBtn");
   window.DialedMusic.onChange(m=>{mb.classList.toggle("off",m);mb.setAttribute("aria-pressed",String(m));mb.setAttribute("aria-label",m?"Music off":"Music on")});
@@ -270,13 +363,15 @@ if(window.DialedMusic){
 
 function render(g){
   music(g);
-  if(!store.code||!R)return;
+  $("emojiBar").classList.toggle("hidden",!(store.code&&R));
+  if(!store.code||!R){roomSounds(g,[]);return}
+  roomSounds(g,players());
   show("vPlay");
   $("codeTag").textContent=store.code;$("codeTag").classList.remove("hidden");
   const ps=players();
   renderBoard(g,ps);
   const hide=id=>$(id).classList.add("hidden");
-  ["clueShow","clueBox","results","slider","invite"].forEach(hide);btn("primary");btn("secondary");
+  ["clueShow","clueBox","results","slider","invite","cardCat"].forEach(hide);btn("primary");btn("secondary");
   btn("leaveSmall",g&&g.phase==="play"?"Leave room":"",leave);
   const L=leader();const iLead=L&&L.me;
   if(!g||(g.phase!=="play"&&g.phase!=="over")){
@@ -301,6 +396,7 @@ function render(g){
   }
   const card=CARDS[(g.card|0)%CARDS.length];
   $("card").children[0].textContent=card[0];$("card").children[1].textContent=card[1];
+  $("cardCat").textContent=card[2]||"";$("cardCat").classList.toggle("hidden",!card[2]);
   const cl=byPid(g.cluer);const cname=nameOf(g,g.cluer);
   const amCluer=g.cluer===store.pid;
   const clue=cl&&cl.pr.clue&&cl.pr.clue.rid===g.rid?String(cl.pr.clue.text||""):null;
@@ -336,7 +432,8 @@ function render(g){
     drawDial({target:m.target,needles:m.clue?others:[]});
     if(!m.clue){
       $("clueBox").classList.remove("hidden");
-      $("status").textContent="Only you can see the target. Give a clue that points to it.";
+      $("status").textContent="Only you can see the target. Give a clue that points to it, or get a new card.";
+      $("shuffle").onclick=()=>{const k=myPr.shuffle&&myPr.shuffle.rid===g.rid?Number(myPr.shuffle.n)||0:0;setPr({shuffle:{rid:g.rid,n:k+1}})};
     }else{
       $("clueShow").classList.remove("hidden");$("clueBy").textContent="Your clue";$("clueText").textContent=m.clue;clueSize(m.clue);
       if(!m.clueAt){m.clueAt=Date.now();save()}
@@ -364,6 +461,13 @@ function render(g){
 
 /* ---------- input ---------- */
 let guessTimer=null,lastGuessAt=0,lastGuessSent="";
+// A soft tick each time the needle passes a notch (every 5), at most ~12 a second.
+let lastTickAt=0;
+function dialTick(a,b){
+  if(Math.floor(a/5)===Math.floor(b/5))return;
+  const now=Date.now();if(now-lastTickAt<80)return;
+  lastTickAt=now;sfx("tick");
+}
 function sendGuessNow(){
   guessTimer=null;
   const gs=myPr.guess;if(!R||!gs)return;
@@ -373,7 +477,8 @@ function sendGuessNow(){
 }
 function setGuess(v){
   const g=game();if(!g||g.cluer===store.pid)return;const m=mineFor(g);if(m.locked)return;
-  m.v=Math.round(clamp(v));m.touched=true;save();
+  const prev=m.v;m.v=Math.round(clamp(v));m.touched=true;save();
+  dialTick(prev,m.v);
   myPr.guess={rid:g.rid,v:m.v,locked:false};queue();   // my own dial moves at once
   if(guessTimer)return;                                // a send is already scheduled
   const wait=GUESS_SEND_MS-(Date.now()-lastGuessAt);
@@ -471,6 +576,7 @@ function addBack(){
 }
 async function leave(){
   clearTimeout(revealTimer);revealTimer=null;clearTimeout(guessTimer);guessTimer=null;lastGuessSent="";
+  clearTimeout(reactTimer);reactTimer=null;reactPending=[];for(const k in seenReact)delete seenReact[k];
   const r=R;R=null;roomState={peers:{},game:null};myPr={};store.code=null;store.mine=null;store.lastRoom=null;save();
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   $("codeTag").classList.add("hidden");show("vJoin");

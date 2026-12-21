@@ -5,16 +5,21 @@
    The mute choice is remembered on each phone. */
 (function () {
   "use strict";
-  const KEY = "dialedin.music";
-  const VOLUME = 0.10;          // overall loudness of the music (0 to 1)
-  const STING_VOLUME = 0.18;    // loudness of the reveal sounds
+  const KEY = "dialedin.music", VKEY = "dialedin.audio";
+  // Loudest each part can go. The Music and Effects sliders in Settings scale these (0 to 100%).
+  const MUSIC_MAX = 0.35;       // background music
+  const STING_MAX = 0.26;       // reveal sounds (follow the Effects slider)
+  const SFX_MAX = 0.2;          // button, dial and other game sounds
+  const DEFAULTS = { music: 0.7, sfx: 0.8 };
   const BPM = 112;
   const STEP = 60 / BPM / 2;    // eighth notes
 
   const AC = window.AudioContext || window.webkitAudioContext;
   let muted = false;
   try { muted = localStorage.getItem(KEY) === "off"; } catch (e) {}
-  let ctx = null, master = null, musicBus = null, fxBus = null;
+  let vol = { ...DEFAULTS };
+  try { const v = JSON.parse(localStorage.getItem(VKEY) || "null"); if (v) for (const k of ["music", "sfx"]) if (typeof v[k] === "number") vol[k] = Math.min(1, Math.max(0, v[k])); } catch (e) {}
+  let ctx = null, master = null, musicBus = null, fxBus = null, sfxBus = null;
   let mood = "lobby", step = 0, nextTime = 0, timer = null, started = false;
   const listeners = [];
 
@@ -44,8 +49,9 @@
     if (ctx || !AC) return !!ctx;
     ctx = new AC();
     master = ctx.createGain(); master.gain.value = muted ? 0 : 1; master.connect(ctx.destination);
-    musicBus = ctx.createGain(); musicBus.gain.value = VOLUME; musicBus.connect(master);
-    fxBus = ctx.createGain(); fxBus.gain.value = STING_VOLUME; fxBus.connect(master);
+    musicBus = ctx.createGain(); musicBus.gain.value = MUSIC_MAX * vol.music; musicBus.connect(master);
+    fxBus = ctx.createGain(); fxBus.gain.value = STING_MAX * vol.sfx; fxBus.connect(master);
+    sfxBus = ctx.createGain(); sfxBus.gain.value = SFX_MAX * vol.sfx; sfxBus.connect(master);
     return true;
   }
 
@@ -135,6 +141,48 @@
     else if (kind === "win") { play([60, 64, 67, 72, 67, 72, 76, 79, 84], 0.11, { type: "square", gain: 0.2, dur: 0.35 }); }
   }
 
+  // Short sounds for buttons and game events. Each has its own character but they share
+  // the same bright game-show palette (square "buzzer" tones, triangle chimes, little sweeps).
+  const SFX = {
+    start:      [[72, 0, .09, "square", .25], [79, 0.07, .16, "square", .25]],               // two-note "let's go"
+    join:       [[67, 0, .08, "triangle", .35], [74, 0.06, .14, "triangle", .35]],
+    send:       [[60, 0, .14, "sine", .4, 84]],                                               // whoosh up
+    lock:       [[55, 0, .05, "square", .3], [67, 0.045, .09, "square", .3]],                 // clunk-click
+    unlock:     [[67, 0, .05, "square", .22], [55, 0.045, .08, "square", .22]],
+    reveal:     [[48, 0, .35, "sawtooth", .16, 72], [84, 0.3, .12, "triangle", .3]],         // drum-roll-ish rise + ding
+    next:       [[64, 0, .07, "triangle", .3], [69, 0.06, .07, "triangle", .3], [76, 0.12, .12, "triangle", .3]],
+    leave:      [[67, 0, .1, "triangle", .3], [60, 0.08, .16, "triangle", .3]],               // falling bye
+    invite:     [[79, 0, .06, "sine", .35], [86, 0.05, .1, "sine", .35]],                     // sparkle
+    unmute:     [[72, 0, .06, "sine", .35], [79, 0.05, .1, "sine", .35]],
+    tick:       [[96, 0, .025, "square", .08]],                                               // dial notch
+    playerJoin: [[76, 0, .08, "triangle", .3], [81, 0.07, .08, "triangle", .3], [88, 0.14, .14, "triangle", .3]],
+    otherLock:  [[67, 0, .06, "square", .3], [74, 0.05, .06, "square", .3], [79, 0.1, .12, "triangle", .35]],  // "ding-ding" someone locked in
+    clueIn:     [[60, 0, .22, "sine", .35, 79], [84, 0.2, .1, "triangle", .35], [91, 0.28, .16, "triangle", .3]],    // whoosh + sparkle: the clue is here
+    shuffle:    [[64, 0, .04, "square", .2], [67, 0.04, .04, "square", .2], [71, 0.08, .04, "square", .2], [76, 0.12, .08, "square", .22]], // card riffle
+    pop:        [[88, 0, .05, "sine", .3, 100]],
+    click:      [[70, 0, .05, "square", .2]]
+  };
+  const sfxLog = [];
+  function sfx(kind) {
+    const notes = SFX[kind] || SFX.click;
+    if (muted || !ensure()) return;
+    if (ctx.state === "suspended") ctx.resume();
+    const t = ctx.currentTime + 0.005;
+    for (const [n, at, dur, type, gain, glide] of notes)
+      tone(midi(n), t + at, dur, { type, gain, bus: sfxBus, attack: 0.004, glideTo: glide ? midi(glide) : null });
+    sfxLog.push(kind); if (sfxLog.length > 200) sfxLog.shift();
+  }
+
+  function setVolume(kind, v) {
+    if (!(kind in vol)) return;
+    vol[kind] = Math.min(1, Math.max(0, Number(v) || 0));
+    try { localStorage.setItem(VKEY, JSON.stringify(vol)); } catch (e) {}
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    if (kind === "music") musicBus.gain.setTargetAtTime(MUSIC_MAX * vol.music, t, 0.03);
+    else { fxBus.gain.setTargetAtTime(STING_MAX * vol.sfx, t, 0.03); sfxBus.gain.setTargetAtTime(SFX_MAX * vol.sfx, t, 0.03); }
+  }
+
   function setMuted(m) {
     muted = m;
     try { localStorage.setItem(KEY, m ? "off" : "on"); } catch (e) {}
@@ -150,8 +198,11 @@
   window.DialedMusic = {
     supported: !!AC,
     isMuted: () => muted,
-    toggle() { setMuted(!muted); if (!muted) begin(); },
+    toggle() { setMuted(!muted); if (!muted) { begin(); sfx("unmute"); } },
     onChange(f) { listeners.push(f); f(muted); },
-    setMood, sting
+    setMood, sting, sfx, setVolume,
+    getVolumes: () => ({ ...vol }),
+    _gains: () => ctx ? { music: musicBus.gain.value, sfx: sfxBus.gain.value, sting: fxBus.gain.value } : null,
+    _sfxLog: sfxLog
   };
 })();

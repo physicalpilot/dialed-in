@@ -88,7 +88,7 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, bump the `?v=7` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, bump the `?v=8` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
 
 ## Music
 
@@ -97,7 +97,8 @@ An original game-show loop plays after your first tap: bouncy in the lobby and b
 ## In the game
 
 - **New card:** the clue giver can swap the card as often as they like until they send a clue.
-- **Emoji reactions:** tap the emoji bar at the bottom any time in a room. They float up on every phone.
+- **Emoji reactions:** tap the emoji bar at the bottom any time in a room. They float up on every phone. Boo, 💩 and 🐐 also play a sound on every phone.
+- **Clue timer:** the clue giver has a minute (`CLUE_SECONDS` in `game.js`). Everyone sees it count down and hears a buzzer at zero, but the clue can still be sent late. When the clue comes in, every guesser hears a loud chime.
 - **Sound settings:** the sliders button in the top corner has Music and Effects volume and Mute everything. Each phone remembers them.
 
 ## Rooms and reloads

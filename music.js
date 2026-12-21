@@ -157,20 +157,65 @@
     tick:       [[96, 0, .025, "square", .08]],                                               // dial notch
     playerJoin: [[76, 0, .08, "triangle", .3], [81, 0.07, .08, "triangle", .3], [88, 0.14, .14, "triangle", .3]],
     otherLock:  [[67, 0, .06, "square", .3], [74, 0.05, .06, "square", .3], [79, 0.1, .12, "triangle", .35]],  // "ding-ding" someone locked in
-    clueIn:     [[60, 0, .22, "sine", .35, 79], [84, 0.2, .1, "triangle", .35], [91, 0.28, .16, "triangle", .3]],    // whoosh + sparkle: the clue is here
+    // The clue is in: a loud game-show "ding-ding-DING" that's hard to miss. Played on the louder
+    // reveal channel, and the music dips for a moment underneath it.
+    clueIn:     [[79, 0, .16, "square", .45], [79, 0, .3, "triangle", .6], [84, 0.17, .16, "square", .45], [84, 0.17, .3, "triangle", .6],
+                 [91, 0.34, .5, "square", .5], [91, 0.34, .7, "triangle", .7], [67, 0.34, .5, "sine", .6], [103, 0.34, .4, "sine", .25]],
     shuffle:    [[64, 0, .04, "square", .2], [67, 0.04, .04, "square", .2], [71, 0.08, .04, "square", .2], [76, 0.12, .08, "square", .22]], // card riffle
     pop:        [[88, 0, .05, "sine", .3, 100]],
+    buzzer:     [[40, 0, .7, "sawtooth", .45], [41, 0, .7, "square", .3], [28, 0, .7, "sine", .5]],      // time's up
     click:      [[70, 0, .05, "square", .2]]
   };
+  const LOUD = { clueIn: true, buzzer: true };   // these use the louder reveal channel and dip the music
   const sfxLog = [];
   function sfx(kind) {
     const notes = SFX[kind] || SFX.click;
     if (muted || !ensure()) return;
     if (ctx.state === "suspended") ctx.resume();
     const t = ctx.currentTime + 0.005;
+    const bus = LOUD[kind] ? fxBus : sfxBus;
+    if (LOUD[kind]) {
+      const full = MUSIC_MAX * vol.music;
+      musicBus.gain.setTargetAtTime(full * 0.25, t, 0.03);
+      musicBus.gain.setTargetAtTime(full, t + 1.0, 0.25);
+    }
     for (const [n, at, dur, type, gain, glide] of notes)
-      tone(midi(n), t + at, dur, { type, gain, bus: sfxBus, attack: 0.004, glideTo: glide ? midi(glide) : null });
+      tone(midi(n), t + at, dur, { type, gain, bus, attack: 0.004, glideTo: glide ? midi(glide) : null });
     sfxLog.push(kind); if (sfxLog.length > 200) sfxLog.shift();
+  }
+
+  // Reaction sounds: Boo, poop and goat. They play on every phone, so they're rate-limited.
+  let lastReact = 0;
+  function voice(freq, t, dur, { type = "sawtooth", gain = 0.3, glideTo = null, wobble = 0, wobbleHz = 0, attack = 0.03 } = {}) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + dur);
+    if (wobble) {                                   // vibrato, for the goat's "meh-eh-eh"
+      const l = ctx.createOscillator(), lg = ctx.createGain();
+      l.frequency.value = wobbleHz; lg.gain.value = wobble; l.connect(lg); lg.connect(o.frequency);
+      l.start(t); l.stop(t + dur + 0.05);
+    }
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack);
+    g.gain.setValueAtTime(gain, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + dur + 0.05);
+  }
+  function reactSound(kind) {
+    if (muted || !ensure()) return false;
+    const nowMs = Date.now(); if (nowMs - lastReact < 220) return false;   // never a wall of sound
+    lastReact = nowMs;
+    if (ctx.state === "suspended") ctx.resume();
+    const t = ctx.currentTime + 0.01;
+    if (kind === "boo") {                           // a little crowd going "booo": low voices sliding down
+      [110, 116, 123, 98, 131].forEach((f, i) => voice(f, t + i * 0.03, 1.0, { type: i % 2 ? "sawtooth" : "triangle", gain: 0.12, glideTo: f * 0.78, wobble: 3, wobbleHz: 5 + i, attack: 0.12 }));
+    } else if (kind === "poop") {                   // a cartoon squelch
+      voice(140, t, 0.32, { type: "square", gain: 0.22, glideTo: 55, wobble: 25, wobbleHz: 32, attack: 0.01 });
+      voice(70, t + 0.05, 0.28, { type: "sawtooth", gain: 0.18, glideTo: 40, wobble: 12, wobbleHz: 24, attack: 0.01 });
+    } else if (kind === "goat") {                   // "meh-eh-eh"
+      voice(540, t, 0.55, { type: "sawtooth", gain: 0.16, glideTo: 470, wobble: 45, wobbleHz: 17, attack: 0.02 });
+      voice(810, t, 0.55, { type: "triangle", gain: 0.08, glideTo: 700, wobble: 60, wobbleHz: 17, attack: 0.02 });
+    } else return false;
+    sfxLog.push("react:" + kind); if (sfxLog.length > 200) sfxLog.shift();
+    return true;
   }
 
   function setVolume(kind, v) {
@@ -200,7 +245,7 @@
     isMuted: () => muted,
     toggle() { setMuted(!muted); if (!muted) { begin(); sfx("unmute"); } },
     onChange(f) { listeners.push(f); f(muted); },
-    setMood, sting, sfx, setVolume,
+    setMood, sting, sfx, setVolume, reactSound,
     getVolumes: () => ({ ...vol }),
     _gains: () => ctx ? { music: musicBus.gain.value, sfx: sfxBus.gain.value, sting: fxBus.gain.value } : null,
     _sfxLog: sfxLog

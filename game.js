@@ -24,6 +24,11 @@ const GOAL=15, LS="dialedin.v2", SS="dialedin.room", LETTERS="ABCDEFGHJKLMNPQRST
 // How long the clue giver waits before the "Reveal now" button shows up.
 // The round still reveals on its own as soon as every guesser locks in.
 const REVEAL_AFTER_SECONDS=60;
+// How long the clue giver has to give a clue. At zero everyone hears a buzzer,
+// but the clue giver can still send it.
+const CLUE_SECONDS=60;
+const clueSecs=()=>typeof window.DialedInClueSeconds==="number"?window.DialedInClueSeconds:CLUE_SECONDS;
+const now=()=>B&&B.serverNow?B.serverNow():Date.now();
 // Live dials: each phone sends its dial position at most this often while turning it.
 const GUESS_SEND_MS=125;
 const revealAfterMs=()=>typeof window.DialedInRevealMs==="number"?window.DialedInRevealMs:REVEAL_AFTER_SECONDS*1000;
@@ -77,7 +82,7 @@ function normal(g){
   n.deck=Array.isArray(g.deck)?[...g.deck]:Object.values(g.deck||{});
   if(!n.deck.length)n.deck=[...CARDS.keys()];
   n.round=Number(g.round)||1;n.di=Number(g.di)||0;n.card=Number(g.card)||0;
-  n.applied=g.applied||null;n.shuffles=Number(g.shuffles)||0;
+  n.applied=g.applied||null;n.shuffles=Number(g.shuffles)||0;n.clueStart=Number(g.clueStart)||0;
   if(g.results&&typeof g.results==="object"){
     const rows=Array.isArray(g.results.rows)?g.results.rows:Object.values(g.results.rows||{});
     n.results={...g.results,clue:g.results.clue||"",cs:Number(g.results.cs)||0,rows:rows.map(r=>({pid:r.pid,v:(r.v===undefined||r.v===null)?null:Number(r.v),s:Number(r.s)||0}))};
@@ -107,7 +112,7 @@ function newGame(){
   const ps=players();
   const g={gid:rid(),rid:rid(),phase:"play",round:1,order:ps.map(p=>p.pid),scores:{},names:{},hues:{},deck:shuffled(CARDS.length),di:0,results:null,applied:null};
   ps.forEach(p=>{g.scores[p.pid]=0;g.names[p.pid]=p.name;g.hues[p.pid]=HUES.indexOf(p.hue)});
-  g.cluer=g.order[0];g.card=g.deck[0];
+  g.cluer=g.order[0];g.card=g.deck[0];g.clueStart=now();
   setPr({game:g});
 }
 function advance(g){
@@ -115,7 +120,7 @@ function advance(g){
   const present=new Set(players().map(p=>p.pid));
   let i=n.order.indexOf(n.cluer),next=null;
   for(let k=1;k<=n.order.length;k++){const c=n.order[(i+k)%n.order.length];if(present.has(c)){next=c;break}}
-  n.cluer=next||store.pid;n.round=g.round+1;n.di=(g.di+1)%n.deck.length;n.card=n.deck[n.di];n.rid=rid();n.results=null;n.shuffles=0;
+  n.cluer=next||store.pid;n.round=g.round+1;n.di=(g.di+1)%n.deck.length;n.card=n.deck[n.di];n.rid=rid();n.results=null;n.shuffles=0;n.clueStart=now();
   setPr({game:n});
 }
 function leaderTick(){
@@ -284,14 +289,39 @@ function roomSounds(g,ps){
   reactions(ps);
 }
 
+/* ---------- clue timer ---------- */
+let timerLoop=null,buzzedRid=null;
+function timerTick(){
+  const el=$("clueTimer");const g=game();
+  const ps=R?players():[];
+  const show=R&&g&&g.phase==="play"&&g.clueStart&&!(g.results&&g.results.rid===g.rid)&&!clueKey(g,ps)&&ps.some(p=>p.pid===g.cluer);
+  el.classList.toggle("hidden",!show);
+  if(!show)return;
+  const total=clueSecs()*1000,left=total-(now()-g.clueStart);
+  const fill=el.querySelector(".bar span");
+  fill.style.width=Math.max(0,Math.min(100,left/total*100))+"%";
+  el.classList.toggle("low",left>0&&left<=10000);
+  el.classList.toggle("up",left<=0);
+  const secs=Math.max(0,Math.ceil(left/1000));
+  $("clueTimerText").textContent=left>0?`${Math.floor(secs/60)}:${String(secs%60).padStart(2,"0")}`:"Time's up";
+  if(left<=0&&buzzedRid!==g.rid){
+    buzzedRid=g.rid;
+    if(left>-3000)sfx("buzzer");                       // don't buzz for a time-out that happened before you got here
+    if(g.cluer===store.pid)$("status").textContent="Time's up! You can still send your clue.";
+  }
+}
+function startTimer(){if(!timerLoop)timerLoop=setInterval(timerTick,200)}
+function stopTimer(){clearInterval(timerLoop);timerLoop=null;$("clueTimer").classList.add("hidden")}
+
 /* ---------- emoji reactions ---------- */
-const EMOJIS=["😂","🔥","😮","👏","💀","🎯"];
+const EMOJIS=["😂","🔥","😮","👏","💀","🎯","💩","🐐","BOO"];
+const REACT_SOUNDS={"💩":"poop","🐐":"goat","BOO":"boo"};   // these play a sound on every phone
 const REACT_SEND_MS=300, REACT_MAX_PER_SEND=8, MAX_FLOATS=40;
 let reactPending=[],reactTimer=null,reactN=0,lastPop=0;
 const seenReact={};
 function floatEmoji(e){
   const layer=$("floats");if(!layer||layer.childElementCount>=MAX_FLOATS)return;
-  const s=document.createElement("span");s.className="float";s.textContent=e;
+  const s=document.createElement("span");s.className="float"+(e==="BOO"?" boo":"");s.textContent=e;
   s.style.left=(8+Math.random()*84)+"%";s.style.setProperty("--drift",(Math.random()*60-30)+"px");
   s.style.animationDuration=(1.6+Math.random()*0.8)+"s";
   layer.appendChild(s);setTimeout(()=>s.remove(),2600);
@@ -305,7 +335,9 @@ function sendReacts(){
 function react(e){
   if(!EMOJIS.includes(e))return;
   floatEmoji(e);
-  const now=Date.now();if(now-lastPop>90){lastPop=now;sfx("pop")}
+  const M=window.DialedMusic;
+  if(REACT_SOUNDS[e]&&M&&M.reactSound)M.reactSound(REACT_SOUNDS[e]);
+  else{const t=Date.now();if(t-lastPop>90){lastPop=t;sfx("pop")}}
   if(reactPending.length<24)reactPending.push(e);   // a burst beyond this is just for show on your own phone
   if(!reactTimer)reactTimer=setTimeout(sendReacts,REACT_SEND_MS);
 }
@@ -315,11 +347,15 @@ function reactions(ps){
     if(!(p.pid in seenReact)){seenReact[p.pid]=n;continue}   // don't replay old ones
     if(n>seenReact[p.pid]){
       seenReact[p.pid]=n;
-      String(r.e||"").split(" ").filter(x=>EMOJIS.includes(x)).slice(0,REACT_MAX_PER_SEND).forEach((e,i)=>setTimeout(()=>floatEmoji(e),i*90));
+      const list=String(r.e||"").split(" ").filter(x=>EMOJIS.includes(x)).slice(0,REACT_MAX_PER_SEND);
+      list.forEach((e,i)=>setTimeout(()=>floatEmoji(e),i*90));
+      // one sound per kind per batch; the sound player also rate-limits across players
+      const M=window.DialedMusic;
+      [...new Set(list.filter(e=>REACT_SOUNDS[e]))].forEach((e,i)=>setTimeout(()=>M&&M.reactSound&&M.reactSound(REACT_SOUNDS[e]),i*240));
     }
   }
 }
-$("emojiBar").innerHTML=EMOJIS.map(e=>`<button type="button" class="emo" aria-label="React ${e}">${e}</button>`).join("");
+$("emojiBar").innerHTML=EMOJIS.map(e=>`<button type="button" class="emo${e==="BOO"?" boo":""}" aria-label="${e==="BOO"?"Boo":"React "+e}">${e}</button>`).join("");
 $("emojiBar").addEventListener("click",e=>{const b=e.target.closest(".emo");if(b)react(b.textContent)});
 
 /* ---------- music ---------- */
@@ -432,7 +468,8 @@ function render(g){
     drawDial({target:m.target,needles:m.clue?others:[]});
     if(!m.clue){
       $("clueBox").classList.remove("hidden");
-      $("status").textContent="Only you can see the target. Give a clue that points to it, or get a new card.";
+      const late=g.clueStart&&now()-g.clueStart>=clueSecs()*1000;
+      $("status").textContent=late?"Time's up! You can still send your clue.":"Only you can see the target. Give a clue that points to it, or get a new card.";
       $("shuffle").onclick=()=>{const k=myPr.shuffle&&myPr.shuffle.rid===g.rid?Number(myPr.shuffle.n)||0:0;setPr({shuffle:{rid:g.rid,n:k+1}})};
     }else{
       $("clueShow").classList.remove("hidden");$("clueBy").textContent="Your clue";$("clueText").textContent=m.clue;clueSize(m.clue);
@@ -560,10 +597,12 @@ async function connect(){
     R=await B.join(store.code,myPr,st=>{roomState=st;queue()},()=>{R=null;lost()});
   }catch(e){R=null;lost();return}
   reassert();
+  startTimer();
   queue();
 }
 function lost(){
-  show("vOff");
+  stopTimer();
+  show("vOff");$("emojiBar").classList.add("hidden");
   $("offTitle").textContent="Lost the connection";
   $("offText").textContent="Check your internet, then open the invite link again.";
   store.code=null;save();
@@ -575,11 +614,12 @@ function addBack(){
   $("vOff").querySelector(".panel").appendChild(b);
 }
 async function leave(){
+  stopTimer();
   clearTimeout(revealTimer);revealTimer=null;clearTimeout(guessTimer);guessTimer=null;lastGuessSent="";
   clearTimeout(reactTimer);reactTimer=null;reactPending=[];for(const k in seenReact)delete seenReact[k];
   const r=R;R=null;roomState={peers:{},game:null};myPr={};store.code=null;store.mine=null;store.lastRoom=null;save();
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
-  $("codeTag").classList.add("hidden");show("vJoin");
+  $("codeTag").classList.add("hidden");$("emojiBar").classList.add("hidden");$("settingsPanel").classList.add("hidden");show("vJoin");
   if(r)try{await r.leave()}catch(e){}
 }
 $("create").addEventListener("click",create);

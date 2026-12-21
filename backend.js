@@ -2,10 +2,16 @@
    Data layout:
      rooms/ABCD/peers/<uid>  one entry per player in the room, removed when they disconnect
      rooms/ABCD/game         the shared game state, written by the host
-     rooms/ABCD/updated      last time anyone joined or the game changed (old rooms get cleaned up)
+     rooms/ABCD/updated      last time anyone joined or the game changed
+   Cleanup:
+     - When the last player leaves or closes the page, the whole room is deleted.
+       (While a player is alone in a room, Firebase is told to clear the room's game and
+       player entry if they disconnect, which leaves nothing behind.)
+     - Backup: whenever someone starts a room, empty rooms and rooms untouched
+       for 12 hours are swept away.
    `fb` is the set of Firebase functions, passed in so tests can use the npm package. */
 
-const STALE_MS = 12 * 60 * 60 * 1000; // rooms untouched for 12 hours can be deleted
+const STALE_MS = 12 * 60 * 60 * 1000;
 
 function clean(v) { return v === undefined ? null : JSON.parse(JSON.stringify(v)); }
 
@@ -18,14 +24,19 @@ export async function createBackend(fb, { auth, db }) {
     if (!s.exists()) return false;
     const v = s.val() || {};
     const fresh = typeof v.updated === "number" ? Date.now() - v.updated < STALE_MS : true;
-    return fresh && !!(v.peers || v.game);
+    return fresh && !!v.peers;
   }
 
+  // Backup sweep: delete empty rooms and rooms nobody has touched for 12 hours.
   async function cleanup() {
-    const q = fb.query(fb.ref(db, "rooms"), fb.orderByChild("updated"), fb.endAt(Date.now() - STALE_MS), fb.limitToFirst(25));
+    const q = fb.query(fb.ref(db, "rooms"), fb.orderByChild("updated"), fb.limitToFirst(50));
     const s = await fb.get(q);
     const jobs = [];
-    s.forEach(c => { jobs.push(fb.remove(c.ref)); });
+    s.forEach(c => {
+      const v = c.val() || {};
+      const stale = typeof v.updated === "number" && Date.now() - v.updated > STALE_MS;
+      if (!v.peers || stale) jobs.push(fb.remove(c.ref));
+    });
     await Promise.allSettled(jobs);
   }
 
@@ -33,16 +44,34 @@ export async function createBackend(fb, { auth, db }) {
     const roomRef = fb.ref(db, `rooms/${code}`);
     const meRef = fb.ref(db, `rooms/${code}/peers/${uid}`);
     const current = clean(presence) || {};
-    let alive = true;
+    let alive = true, connected = false, peers = {}, alone = null;
 
     const touch = () => fb.set(fb.ref(db, `rooms/${code}/updated`), fb.serverTimestamp()).catch(() => {});
 
-    // Every time the connection comes back (phone unlocked, wifi switched), put us back in the room.
+    // What Firebase should do if this phone drops off: always remove our player entry,
+    // and if we're the only one left, clear the game too so the room disappears.
+    const gameRef = fb.ref(db, `rooms/${code}/game`), updRef = fb.ref(db, `rooms/${code}/updated`);
+    const wipe = () => ({ [`peers/${uid}`]: null, game: null, updated: null });
+    let chain = Promise.resolve();
+    function armDisconnect(force) {
+      const nowAlone = Object.keys(peers).every(k => k === uid);
+      if (!force && nowAlone === alone) return chain;
+      alone = nowAlone;
+      chain = chain.then(async () => {
+        if (!alive) return;
+        if (force) await fb.onDisconnect(meRef).remove();   // our own entry always goes
+        if (alone) { await fb.onDisconnect(gameRef).remove(); await fb.onDisconnect(updRef).remove(); }
+        else { await fb.onDisconnect(gameRef).cancel(); await fb.onDisconnect(updRef).cancel(); }
+      }).catch(() => {});
+      return chain;
+    }
+
     const offConn = fb.onValue(fb.ref(db, ".info/connected"), async snap => {
-      if (!alive || snap.val() !== true) return;
+      connected = snap.val() === true;
+      if (!alive || !connected) return;
       try {
-        await fb.onDisconnect(meRef).remove();
         await fb.set(meRef, current);
+        await armDisconnect(true);
         touch();
       } catch (e) { /* a later reconnect will try again */ }
     });
@@ -50,14 +79,19 @@ export async function createBackend(fb, { auth, db }) {
     const offRoom = fb.onValue(roomRef, snap => {
       if (!alive) return;
       const v = snap.val() || {};
-      onState({ peers: v.peers || {}, game: v.game || null });
+      peers = v.peers || {};
+      // If the room vanished under us while we're still here, put ourselves back.
+      if (connected && !peers[uid]) { fb.set(meRef, current).catch(() => {}); peers = { ...peers, [uid]: current }; }
+      armDisconnect(false);
+      onState({ peers, game: v.game || null });
     }, err => {
       if (!alive) return;
-      alive = false;
+      stop();
       onLost && onLost(err);
     });
 
-    // Write our presence now too, so we show up even before .info/connected fires.
+    function stop() { alive = false; offConn(); offRoom(); }
+
     await fb.set(meRef, current);
     touch();
 
@@ -71,12 +105,14 @@ export async function createBackend(fb, { auth, db }) {
         return fb.update(roomRef, { game: clean(g), updated: fb.serverTimestamp() });
       },
       // Test helper: stop listening without telling the server, like a closed tab.
-      _drop() { alive = false; offConn(); offRoom(); },
+      _drop() { stop(); },
       async leave() {
-        alive = false;
-        offConn(); offRoom();
-        try { await fb.onDisconnect(meRef).cancel(); } catch (e) {}
-        await fb.remove(meRef);
+        const lastOne = Object.keys(peers).every(k => k === uid);
+        stop();
+        await chain;
+        try { await fb.onDisconnect(gameRef).cancel(); await fb.onDisconnect(updRef).cancel(); await fb.onDisconnect(meRef).cancel(); } catch (e) {}
+        if (lastOne) await fb.update(roomRef, wipe());   // last one out: the room is gone
+        else await fb.remove(meRef);
       }
     };
   }

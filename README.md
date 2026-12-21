@@ -13,14 +13,14 @@ Everyone plays on their own phone. The host starts a room, gets a 4-letter code 
 | File | What it does |
 | --- | --- |
 | `index.html`, `style.css` | The page and the look |
-| `game.js` | Game rules, turns, scoring, screens and the 60 cards |
+| `game.js` | Game rules, turns, scoring, screens and the 60 cards. `REVEAL_AFTER_SECONDS` at the top sets how long the clue giver waits before "Reveal now" shows (60) |
 | `backend.js` | Room sync with Firebase (who's in the room, the shared game) |
 | `firebase.js` | Starts Firebase and hands it to the game |
 | `config.js` | Your Firebase settings go here |
 | `database.rules.json` | Security rules to paste into Firebase |
 | `test/` | Simulated-phone tests against the Firebase emulator |
 
-Free plan limits are far above what a game night needs: about 100 phones connected at once, 1 GB stored and 10 GB of downloads a month. A 10-person game uses a tiny fraction. Rooms nobody has touched for 12 hours get deleted the next time someone starts a room.
+Free plan limits are far above what a game night needs: about 100 phones connected at once, 1 GB stored and 10 GB of downloads a month. A 10-person game uses a tiny fraction. A room is deleted from the database as soon as its last player leaves or closes the page. As a backup, empty rooms and rooms untouched for 12 hours are swept away whenever someone starts a new room.
 
 ## Setup (about 15 minutes)
 

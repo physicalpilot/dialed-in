@@ -20,6 +20,10 @@ const CARDS=[
 ];
 const HUES=["#ff4f2e","#2ec4b6","#7b5cff","#ff9f1c","#e83f8b","#1f8fff","#3a9d3a","#b5651d","#5c6b7a","#d4a017"];
 const GOAL=15, LS="dialedin.v2", LETTERS="ABCDEFGHJKLMNPQRSTUVWXYZ";
+// How long the clue giver waits before the "Reveal now" button shows up.
+// The round still reveals on its own as soon as every guesser locks in.
+const REVEAL_AFTER_SECONDS=60;
+const revealAfterMs=()=>typeof window.DialedInRevealMs==="number"?window.DialedInRevealMs:REVEAL_AFTER_SECONDS*1000;
 const $=id=>document.getElementById(id);
 const rid=()=>Math.random().toString(36).slice(2,10);
 const clamp=(v,a=0,b=100)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Math.max(a,v)):50};
@@ -173,25 +177,46 @@ const f=n=>n.toFixed(2);
 function wedge(v1,v2,color){v1=clamp(v1);v2=clamp(v2);if(v2<=v1)return"";const[a,b]=pt(v1),[c,d]=pt(v2);return`<path d="M${CX} ${CY}L${f(a)} ${f(b)}A${RR} ${RR} 0 0 1 ${f(c)} ${f(d)}Z" fill="${color}"/>`}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function drawDial({target=null,needles=[],live=false}){
-  let s=`<defs><linearGradient id="sp" x1="0" x2="1"><stop offset="0" stop-color="var(--cool)" stop-opacity=".35"/><stop offset="1" stop-color="var(--hot)" stop-opacity=".35"/></linearGradient></defs>`;
-  s+=`<path d="M${CX-RR} ${CY}A${RR} ${RR} 0 0 1 ${CX+RR} ${CY}Z" fill="var(--face)" stroke="var(--ink)" stroke-width="3"/>`;
-  s+=`<path d="M${CX-RR+2} ${CY}A${RR-2} ${RR-2} 0 0 1 ${CX+RR-2} ${CY}Z" fill="url(#sp)"/>`;
+  let s=`<defs><linearGradient id="sp" x1="0" x2="1"><stop offset="0" stop-color="var(--cool)" stop-opacity=".45"/><stop offset=".5" stop-color="var(--gold)" stop-opacity=".12"/><stop offset="1" stop-color="var(--hot)" stop-opacity=".45"/></linearGradient><filter id="glow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+  s+=`<path d="M${CX-RR} ${CY}A${RR} ${RR} 0 0 1 ${CX+RR} ${CY}Z" fill="var(--dialface)" stroke="var(--gold)" stroke-width="4" filter="url(#glow)"/>`;
+  s+=`<path d="M${CX-RR+3} ${CY}A${RR-3} ${RR-3} 0 0 1 ${CX+RR-3} ${CY}Z" fill="url(#sp)"/>`;
   if(target!==null){
     s+=wedge(target-13.5,target+13.5,"var(--cool)")+wedge(target-8.5,target+8.5,"var(--warm)")+wedge(target-3.5,target+3.5,"var(--hot)");
     const[a,b]=pt(target,RR-12);s+=`<text x="${f(a)}" y="${f(b+4)}" text-anchor="middle" font-family="Fredoka,sans-serif" font-weight="700" font-size="11" fill="#fff">4</text>`;
   }
-  for(let i=0;i<=20;i++){const[a,b]=pt(i*5,RR),[c,d]=pt(i*5,RR-(i%5?5:9));s+=`<line x1="${f(a)}" y1="${f(b)}" x2="${f(c)}" y2="${f(d)}" stroke="var(--ink)" stroke-width="${i%5?1.2:2.2}"/>`}
+  for(let i=0;i<=20;i++){const[a,b]=pt(i*5,RR-3),[c,d]=pt(i*5,RR-(i%5?8:13));s+=`<line x1="${f(a)}" y1="${f(b)}" x2="${f(c)}" y2="${f(d)}" stroke="var(--cream)" stroke-opacity="${i%5?.55:.9}" stroke-width="${i%5?1.2:2.2}"/>`}
   for(const n of needles){
     const[a,b]=pt(n.v,RR-16);
-    s+=`<line x1="${CX}" y1="${CY}" x2="${f(a)}" y2="${f(b)}" stroke="${n.color}" stroke-width="${n.me?5:3.5}" stroke-linecap="round"/>`;
-    s+=`<circle cx="${f(a)}" cy="${f(b)}" r="9" fill="${n.color}" stroke="var(--ink)" stroke-width="2"/><text x="${f(a)}" y="${f(b+3.6)}" text-anchor="middle" font-family="Nunito Sans,sans-serif" font-weight="800" font-size="10" fill="#fff">${esc(n.label)}</text>`;
+    s+=`<line x1="${CX}" y1="${CY}" x2="${f(a)}" y2="${f(b)}" stroke="${n.color}" stroke-width="${n.me?5:3.5}" stroke-linecap="round" filter="url(#glow)"/>`;
+    s+=`<circle cx="${f(a)}" cy="${f(b)}" r="9" fill="${n.color}" stroke="var(--cream)" stroke-width="2"/><text x="${f(a)}" y="${f(b+3.6)}" text-anchor="middle" font-family="Nunito Sans,sans-serif" font-weight="800" font-size="10" fill="#fff">${esc(n.label)}</text>`;
   }
-  s+=`<circle cx="${CX}" cy="${CY}" r="9" fill="var(--ink)"/>`;
+  s+=`<circle cx="${CX}" cy="${CY}" r="10" fill="var(--gold)" stroke="var(--stage)" stroke-width="3"/>`;
   const svg=$("dial");svg.innerHTML=s;svg.classList.toggle("live",live);
 }
 const initial=n=>esc((n||"?").trim().charAt(0).toUpperCase()||"?");
 
+/* ---------- scoreboard ---------- */
+function renderBoard(g,ps){
+  const list=g?Object.keys(g.scores).map(pid=>({pid,score:Number(g.scores[pid])||0})):ps.map(p=>({pid:p.pid,score:null}));
+  ps.forEach(p=>{if(!list.some(x=>x.pid===p.pid))list.push({pid:p.pid,score:g?0:null})});
+  list.sort((a,b)=>(b.score||0)-(a.score||0)||(nameOf(g,a.pid)<nameOf(g,b.pid)?-1:1));
+  const rows=list.map((x,i)=>{
+    const here=ps.some(p=>p.pid===x.pid);
+    const cl=g&&g.phase==="play"&&g.cluer===x.pid;
+    const lead=g&&x.score>0&&x.score===list[0].score;
+    const pct=x.score===null?0:Math.min(100,Math.round(x.score/GOAL*100));
+    return `<li class="${here?"":"away "}${x.pid===store.pid?"you ":""}${cl?"cl ":""}${lead?"lead":""}" data-pid="${esc(x.pid)}">`+
+      `<span class="dot" style="background:${hueOf(g,x.pid)}">${initial(nameOf(g,x.pid))}</span>`+
+      `<span class="nm">${esc(nameOf(g,x.pid))}${x.pid===store.pid?" <i>you</i>":""}${cl?` <b class="tag">clue</b>`:""}${here?"":` <b class="tag off">away</b>`}</span>`+
+      (x.score===null?"":`<span class="bar"><span style="width:${pct}%;background:${hueOf(g,x.pid)}"></span></span><span class="pts">${x.score}</span>`)+
+      `</li>`;
+  });
+  $("boardHead").innerHTML=g?`<span>Scoreboard</span><span>First to ${GOAL}</span>`:`<span>Contestants</span><span>${ps.length} here</span>`;
+  const ul=$("boardList");ul.innerHTML=rows.join("");ul.classList.toggle("two",list.length>5);
+}
+
 /* ---------- screens ---------- */
+let revealTimer=null;
 let rq=false;
 function queue(){if(rq)return;rq=true;Promise.resolve().then(()=>{rq=false;tick()})}
 function tick(){leaderTick();const g=game();cluerTick(g);render(g)}
@@ -208,14 +233,7 @@ function render(g){
   show("vPlay");
   $("codeTag").textContent=store.code;$("codeTag").classList.remove("hidden");
   const ps=players();
-  const chips=[];const seen=new Set();
-  const list=g?Object.keys(g.scores).map(pid=>({pid,score:g.scores[pid]})):ps.map(p=>({pid:p.pid,score:null}));
-  ps.forEach(p=>{if(!list.some(x=>x.pid===p.pid))list.push({pid:p.pid,score:g?0:null})});
-  list.sort((a,b)=>(b.score||0)-(a.score||0));
-  for(const x of list){if(seen.has(x.pid))continue;seen.add(x.pid);
-    const here=ps.some(p=>p.pid===x.pid);
-    chips.push(`<span class="chip${g&&g.phase==="play"&&g.cluer===x.pid?" cl":""}${here?"":" away"}"><span class="dot" style="background:${hueOf(g,x.pid)}">${initial(nameOf(g,x.pid))}</span>${esc(nameOf(g,x.pid))}${x.pid===store.pid?" (you)":""}${x.score!==null?` <span class="pts">${x.score}</span>`:""}</span>`)}
-  $("chips").innerHTML=chips.join("");
+  renderBoard(g,ps);
   const hide=id=>$(id).classList.add("hidden");
   ["clueShow","clueBox","results","slider","invite"].forEach(hide);btn("primary");btn("secondary");
   const L=leader();const iLead=L&&L.me;
@@ -275,8 +293,11 @@ function render(g){
       $("status").textContent="Only you can see the target. Give a clue that points to it.";
     }else{
       $("clueShow").classList.remove("hidden");$("clueBy").textContent="Your clue";$("clueText").textContent=m.clue;
-      $("status").textContent=guessers.length?`${lockedN} of ${guessers.length} locked in`:"Waiting for someone to guess.";
-      btn("primary","Reveal now",()=>reveal(g)).disabled=!guessers.length;
+      if(!m.clueAt){m.clueAt=Date.now();save()}
+      const left=revealAfterMs()-(Date.now()-m.clueAt);
+      $("status").textContent=guessers.length?`${lockedN} of ${guessers.length} locked in. It reveals when everyone locks in.`:"Waiting for someone to guess.";
+      if(left<=0)btn("primary","Reveal now",()=>reveal(g)).disabled=!guessers.length;
+      else{clearTimeout(revealTimer);revealTimer=setTimeout(queue,Math.min(left+50,2147483647))}
     }
     return;
   }
@@ -314,7 +335,7 @@ for(const ev of["pointerup","pointercancel"])$("dial").addEventListener(ev,()=>{
 $("slider").addEventListener("input",e=>setGuess(e.target.value));
 $("sendClue").addEventListener("click",()=>{
   const g=game();const t=$("clueIn").value.trim().slice(0,40);if(!g||!t)return;
-  const m=mineFor(g);m.clue=t;save();$("clueIn").value="";
+  const m=mineFor(g);m.clue=t;m.clueAt=Date.now();save();$("clueIn").value="";
   setPr({clue:{rid:g.rid,text:t}});
 });
 $("clueIn").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendClue").click()});
@@ -381,6 +402,7 @@ function addBack(){
   $("vOff").querySelector(".panel").appendChild(b);
 }
 async function leave(){
+  clearTimeout(revealTimer);revealTimer=null;
   const r=R;R=null;roomState={peers:{},game:null};myPr={};store.code=null;store.mine=null;save();
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   $("codeTag").classList.add("hidden");show("vJoin");
@@ -414,5 +436,5 @@ function start(backend,problem){
   show("vJoin");
 }
 setTimeout(()=>{if(!started)start(null,"load")},20000);
-window.DialedIn={start,_debug:()=>({store,roomState,myPr,players:players(),game:game()})};
+window.DialedIn={start,_debug:()=>({store,roomState,myPr,players:players(),game:game(),revealTimer})};
 })();

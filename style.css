@@ -162,11 +162,24 @@ input[type=range]{width:100%;accent-color:var(--gold);height:36px}
 
 /* emoji reactions */
 main{padding-bottom:96px}
-.emojis{position:fixed;z-index:20;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px;padding:6px 8px;
+.emojis{position:fixed;z-index:20;left:50%;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:6px 8px;
   background:rgba(23,6,25,.85);border:2px solid var(--gold);border-radius:999px;box-shadow:0 0 18px rgba(255,201,74,.25);backdrop-filter:blur(4px)}
-.emojis .emo{width:44px;height:44px;min-height:0;padding:0;border-radius:50%;font:24px/1 system-ui,sans-serif;background:transparent;border:0;box-shadow:none}
+.emojis{gap:2px;max-width:calc(100vw - 12px)}
+.emojis .emo{width:min(40px,9.5vw);height:min(40px,9.5vw);min-height:0;padding:0;border-radius:50%;font:min(22px,5.4vw)/1 system-ui,sans-serif;background:transparent;border:0;box-shadow:none;flex:none}
+.emojis .emo.boo{width:auto;padding:0 8px;border-radius:999px;font:400 min(14px,3.6vw)/1 var(--display);color:var(--hot);border:2px solid var(--hot)}
+.float.boo{font-family:var(--display);font-size:26px;color:var(--hot);text-shadow:0 0 10px rgba(255,77,109,.7)}
 .emojis .emo:active{transform:scale(1.25);box-shadow:none}
 #floats{position:fixed;inset:0;pointer-events:none;z-index:25;overflow:hidden}
 .float{position:absolute;bottom:70px;font-size:34px;line-height:1;animation:floatUp 2s ease-out forwards;will-change:transform,opacity}
 @keyframes floatUp{0%{transform:translate(0,0) scale(.6);opacity:0}12%{opacity:1;transform:translate(0,-20px) scale(1.1)}100%{transform:translate(var(--drift,0),-60vh) scale(1);opacity:0}}
 @media(prefers-reduced-motion:reduce){.float{animation-duration:1.2s!important}}
+
+/* clue timer */
+.timer{display:flex;align-items:center;gap:10px;margin:10px 2px 0}
+.timer .bar{flex:1;height:10px;border-radius:10px;background:#14051a;border:2px solid var(--line);overflow:hidden}
+.timer .bar span{display:block;height:100%;width:100%;border-radius:10px;background:linear-gradient(90deg,var(--cool),var(--gold));transition:width .2s linear}
+.timer b{font-family:var(--display);font-weight:400;font-size:18px;color:var(--gold);min-width:3.2em;text-align:end}
+.timer.low .bar span{background:linear-gradient(90deg,var(--gold2),var(--hot))}
+.timer.low b{color:var(--hot)}
+.timer.up b{color:var(--hot);min-width:auto;font-size:16px}
+@media(prefers-reduced-motion:no-preference){.timer.low b{animation:pulse .5s ease-in-out infinite alternate}@keyframes pulse{to{opacity:.5}}}

@@ -19,6 +19,11 @@ export async function createBackend(fb, { auth, db }) {
   const cred = await fb.signInAnonymously(auth);
   const uid = cred.user.uid;
 
+  // Firebase tells each phone how far its clock is from the server's, so timers match on every phone.
+  let offset = 0;
+  fb.onValue(fb.ref(db, ".info/serverTimeOffset"), s => { offset = Number(s.val()) || 0; });
+  const serverNow = () => Date.now() + offset;
+
   async function roomExists(code) {
     const s = await fb.get(fb.ref(db, `rooms/${code}`));
     if (!s.exists()) return false;
@@ -130,5 +135,5 @@ export async function createBackend(fb, { auth, db }) {
     };
   }
 
-  return { uid, roomExists, wasIn, cleanup, join };
+  return { uid, serverNow, roomExists, wasIn, cleanup, join };
 }

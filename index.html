@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23fffaf0' stroke='%231c1b22' stroke-width='3'/%3E%3Cpath d='M8 24a12 12 0 0 1 24 0' fill='none' stroke='%232ec4b6' stroke-width='5'/%3E%3Cpath d='M20 24 28 13' stroke='%23ff4f2e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Bungee+Shade&family=Nunito+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <main>
@@ -51,6 +51,7 @@
 <section class="board panel" aria-label="Scores"><h3 id="boardHead"></h3><ol id="boardList"></ol></section>
 <div class="cat hidden" id="cardCat"></div>
 <div class="card" id="card"><span class="l"></span><span class="r"></span></div>
+<div id="clueTimer" class="timer hidden" aria-live="off"><div class="bar"><span></span></div><b id="clueTimerText"></b></div>
 <div class="dialwrap"><svg id="dial" viewBox="0 0 220 124" role="img" aria-label="Dial"></svg></div>
 <input type="range" id="slider" min="0" max="100" step="1" value="50" class="hidden" aria-label="Your guess">
 <div class="stack" id="ctl">
@@ -84,9 +85,9 @@
 </main>
 <div id="emojiBar" class="emojis hidden" aria-label="Reactions"></div>
 <div id="floats" aria-hidden="true"></div>
-<script src="music.js?v=7"></script>
-<script src="cards.js?v=7"></script>
-<script src="game.js?v=7"></script>
-<script type="module" src="firebase.js?v=7"></script>
+<script src="music.js?v=8"></script>
+<script src="cards.js?v=8"></script>
+<script src="game.js?v=8"></script>
+<script type="module" src="firebase.js?v=8"></script>
 </body>
 </html>

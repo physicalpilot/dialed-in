@@ -78,6 +78,9 @@ button:active{transform:translateY(3px);box-shadow:0 2px 0 #a8500e,0 0 12px rgba
 button.alt{background:var(--velvet);color:var(--cream);border:2px solid var(--gold);box-shadow:0 4px 0 #12040f}
 button.alt:active{box-shadow:0 1px 0 #12040f}
 button:disabled{opacity:.45;cursor:default;transform:none}
+button.quiet{min-height:0;width:auto;display:block;margin:22px auto 0;padding:8px 14px;background:none;border:0;box-shadow:none;color:var(--mute);font:800 13px/1 "Nunito Sans",sans-serif;letter-spacing:1px;text-transform:uppercase;text-decoration:underline;text-underline-offset:3px}
+button.quiet:active{transform:none;box-shadow:none}
+#rejoin{background:linear-gradient(180deg,#7ff5e2,var(--cool));box-shadow:0 5px 0 #13806f,0 0 18px rgba(46,230,201,.35)}
 .row{display:flex;gap:10px}.row>*{flex:1}
 
 /* join screen */

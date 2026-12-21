@@ -27,6 +27,17 @@ export async function createBackend(fb, { auth, db }) {
     return fresh && !!v.peers;
   }
 
+  // Is this room still running with us in it (or in its game)? Used for the Rejoin button.
+  async function wasIn(code) {
+    const s = await fb.get(fb.ref(db, `rooms/${code}`));
+    if (!s.exists()) return false;
+    const v = s.val() || {};
+    const fresh = typeof v.updated === "number" ? Date.now() - v.updated < STALE_MS : true;
+    if (!fresh || !v.peers) return false;
+    if (v.game && v.game.phase === "over") return false;
+    return !!(v.peers[uid] || (v.game && v.game.scores && uid in v.game.scores));
+  }
+
   // Backup sweep: delete empty rooms and rooms nobody has touched for 12 hours.
   async function cleanup() {
     const q = fb.query(fb.ref(db, "rooms"), fb.orderByChild("updated"), fb.limitToFirst(50));
@@ -117,5 +128,5 @@ export async function createBackend(fb, { auth, db }) {
     };
   }
 
-  return { uid, roomExists, cleanup, join };
+  return { uid, roomExists, wasIn, cleanup, join };
 }

@@ -27,6 +27,7 @@ const REVEAL_AFTER_SECONDS=60;
 // How long the clue giver has to give a clue. At zero everyone hears a buzzer,
 // but the clue giver can still send it.
 const CLUE_SECONDS=60;
+const SHUFFLES_PER_TURN=1; // reshuffles the clue giver gets per turn
 const clueSecs=()=>typeof window.DialedInClueSeconds==="number"?window.DialedInClueSeconds:CLUE_SECONDS;
 const now=()=>B&&B.serverNow?B.serverNow():Date.now();
 // Live dials: each phone sends its dial position at most this often while turning it.
@@ -137,8 +138,8 @@ function leaderTick(){
     const cl=byPid(n.cluer);
     // The clue giver asked for a different card (only before they've given a clue).
     const sh=cl&&cl.pr.shuffle;
-    if(sh&&sh.rid===n.rid&&Number(sh.n)>n.shuffles&&!(cl.pr.clue&&cl.pr.clue.rid===n.rid)&&n.applied!==n.rid){
-      n.shuffles=Number(sh.n);n.di=(n.di+1)%n.deck.length;n.card=n.deck[n.di];changed=true;
+    if(sh&&sh.rid===n.rid&&Number(sh.n)>n.shuffles&&n.shuffles<SHUFFLES_PER_TURN&&!(cl.pr.clue&&cl.pr.clue.rid===n.rid)&&n.applied!==n.rid){
+      n.shuffles=n.shuffles+1;n.di=(n.di+1)%n.deck.length;n.card=n.deck[n.di];changed=true;
     }
     if(n.applied!==n.rid&&cl&&cl.pr.reveal&&cl.pr.reveal.rid===n.rid){
       const target=clamp(cl.pr.reveal.target);
@@ -469,8 +470,11 @@ function render(g){
     if(!m.clue){
       $("clueBox").classList.remove("hidden");
       const late=g.clueStart&&now()-g.clueStart>=clueSecs()*1000;
-      $("status").textContent=late?"Time's up! You can still send your clue.":"Only you can see the target. Give a clue that points to it, or get a new card.";
-      $("shuffle").onclick=()=>{const k=myPr.shuffle&&myPr.shuffle.rid===g.rid?Number(myPr.shuffle.n)||0:0;setPr({shuffle:{rid:g.rid,n:k+1}})};
+      const used=(Number(g.shuffles)||0)>=SHUFFLES_PER_TURN;
+      const asked=!used&&myPr.shuffle&&myPr.shuffle.rid===g.rid&&Number(myPr.shuffle.n)>(Number(g.shuffles)||0);
+      $("status").textContent=late?"Time's up! You can still send your clue.":used?"Only you can see the target. Give a clue that points to it.":"Only you can see the target. Give a clue that points to it, or reshuffle once for a new card.";
+      const sb=$("shuffle");sb.textContent=used?"Reshuffle used":asked?"Reshuffling…":"Reshuffle";sb.disabled=used||asked;
+      sb.onclick=()=>{if((Number(g.shuffles)||0)>=SHUFFLES_PER_TURN)return;const k=myPr.shuffle&&myPr.shuffle.rid===g.rid?Number(myPr.shuffle.n)||0:0;setPr({shuffle:{rid:g.rid,n:Math.max(k,Number(g.shuffles)||0)+1}})};
     }else{
       $("clueShow").classList.remove("hidden");$("clueBy").textContent="Your clue";$("clueText").textContent=m.clue;clueSize(m.clue);
       if(!m.clueAt){m.clueAt=Date.now();save()}

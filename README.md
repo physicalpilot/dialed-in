@@ -86,7 +86,7 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, bump the `?v=3` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, bump the `?v=4` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
 
 ## Rooms and reloads
 

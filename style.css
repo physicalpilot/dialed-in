@@ -59,13 +59,14 @@ h3{font-size:15px;color:var(--gold)}
 .panel p{margin:0}
 .stack>*+*{margin-top:14px}
 label{display:block;font-weight:900;margin-bottom:6px;color:var(--gold);text-transform:uppercase;letter-spacing:1px;font-size:13px}
-input[type=text]{
+input[type=text],textarea{
   width:100%;font:700 18px/1.2 "Nunito Sans",sans-serif;padding:12px 14px;
   border:2px solid var(--line);border-radius:12px;background:#14051a;color:var(--cream);
 }
-input[type=text]::placeholder{color:#a07f97}
-input[type=text]:focus{border-color:var(--gold)}
-input[type=text]:focus-visible,button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--cool);outline-offset:2px}
+input[type=text]::placeholder,textarea::placeholder{color:#a07f97}
+input[type=text]:focus,textarea:focus{border-color:var(--gold)}
+textarea{display:block;resize:none;overflow-y:auto;line-height:1.35;max-height:220px;overflow-wrap:anywhere}
+input[type=text]:focus-visible,textarea:focus-visible,button:focus-visible,input[type=range]:focus-visible{outline:3px solid var(--cool);outline-offset:2px}
 
 /* buttons */
 button{
@@ -124,6 +125,9 @@ svg#dial{position:relative;display:block;width:100%;height:auto;touch-action:non
 svg#dial.live{cursor:grab}
 input[type=range]{width:100%;accent-color:var(--gold);height:36px}
 .clue{text-align:center;font-family:var(--display);font-size:30px;line-height:1.1;overflow-wrap:anywhere;color:var(--cream);text-shadow:0 0 14px rgba(255,201,74,.45)}
+.clue.long{font-size:21px;line-height:1.2}
+.clue.xlong{font-size:16px;line-height:1.35;font-family:"Nunito Sans",sans-serif;font-weight:900;max-height:40vh;overflow-y:auto}
+.clue span{white-space:pre-wrap}
 .clue small{display:block;font:900 12px "Nunito Sans",sans-serif;color:var(--gold);margin-bottom:6px;text-transform:uppercase;letter-spacing:2px;text-shadow:none}
 .status{text-align:center;font-weight:800;color:var(--mute);min-height:1.5em}
 

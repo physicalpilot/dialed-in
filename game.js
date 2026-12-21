@@ -23,6 +23,8 @@ const GOAL=15, LS="dialedin.v2", SS="dialedin.room", LETTERS="ABCDEFGHJKLMNPQRST
 // How long the clue giver waits before the "Reveal now" button shows up.
 // The round still reveals on its own as soon as every guesser locks in.
 const REVEAL_AFTER_SECONDS=60;
+// Live dials: each phone sends its dial position at most this often while turning it.
+const GUESS_SEND_MS=125;
 const revealAfterMs=()=>typeof window.DialedInRevealMs==="number"?window.DialedInRevealMs:REVEAL_AFTER_SECONDS*1000;
 const $=id=>document.getElementById(id);
 const rid=()=>Math.random().toString(36).slice(2,10);
@@ -129,7 +131,7 @@ function leaderTick(){
     const cl=byPid(n.cluer);
     if(n.applied!==n.rid&&cl&&cl.pr.reveal&&cl.pr.reveal.rid===n.rid){
       const target=clamp(cl.pr.reveal.target);
-      const clue=cl.pr.clue&&cl.pr.clue.rid===n.rid?String(cl.pr.clue.text||"").slice(0,40):"";
+      const clue=cl.pr.clue&&cl.pr.clue.rid===n.rid?String(cl.pr.clue.text||""):"";
       const rows=[];
       for(const p of players()){
         if(p.pid===n.cluer)continue;
@@ -197,8 +199,10 @@ function drawDial({target=null,needles=[],live=false}){
   for(let i=0;i<=20;i++){const[a,b]=pt(i*5,RR-3),[c,d]=pt(i*5,RR-(i%5?8:13));s+=`<line x1="${f(a)}" y1="${f(b)}" x2="${f(c)}" y2="${f(d)}" stroke="var(--cream)" stroke-opacity="${i%5?.55:.9}" stroke-width="${i%5?1.2:2.2}"/>`}
   for(const n of needles){
     const[a,b]=pt(n.v,RR-16);
+    if(n.faded)s+=`<g opacity=".7">`;
     s+=`<line x1="${CX}" y1="${CY}" x2="${f(a)}" y2="${f(b)}" stroke="${n.color}" stroke-width="${n.me?5:3.5}" stroke-linecap="round" filter="url(#glow)"/>`;
     s+=`<circle cx="${f(a)}" cy="${f(b)}" r="9" fill="${n.color}" stroke="var(--cream)" stroke-width="2"/><text x="${f(a)}" y="${f(b+3.6)}" text-anchor="middle" font-family="Nunito Sans,sans-serif" font-weight="800" font-size="10" fill="#fff">${esc(n.label)}</text>`;
+    if(n.faded)s+=`</g>`;
   }
   s+=`<circle cx="${CX}" cy="${CY}" r="10" fill="var(--gold)" stroke="var(--stage)" stroke-width="3"/>`;
   const svg=$("dial");svg.innerHTML=s;svg.classList.toggle("live",live);
@@ -272,13 +276,16 @@ function render(g){
   $("card").children[0].textContent=card[0];$("card").children[1].textContent=card[1];
   const cl=byPid(g.cluer);const cname=nameOf(g,g.cluer);
   const amCluer=g.cluer===store.pid;
-  const clue=cl&&cl.pr.clue&&cl.pr.clue.rid===g.rid?String(cl.pr.clue.text||"").slice(0,40):null;
+  const clue=cl&&cl.pr.clue&&cl.pr.clue.rid===g.rid?String(cl.pr.clue.text||""):null;
   const guessers=ps.filter(p=>p.pid!==g.cluer);
   const lockedN=guessers.filter(p=>p.pr.guess&&p.pr.guess.rid===g.rid&&p.pr.guess.locked).length;
 
+  // Everyone else's dial, live: moving ones a little faded, locked ones solid.
+  const others=guessers.filter(p=>p.pid!==store.pid&&p.pr.guess&&p.pr.guess.rid===g.rid)
+    .map(p=>({v:clamp(p.pr.guess.v),color:p.hue,label:initial(p.name),me:false,faded:!p.pr.guess.locked}));
   if(g.results&&g.results.rid===g.rid){
     const r=g.results;
-    $("clueShow").classList.remove("hidden");$("clueBy").textContent=`${cname}'s clue`;$("clueText").textContent=r.clue||"(no clue)";
+    $("clueShow").classList.remove("hidden");$("clueBy").textContent=`${cname}'s clue`;$("clueText").textContent=r.clue||"(no clue)";clueSize(r.clue);
     drawDial({target:r.target,needles:r.rows.filter(x=>x.v!==null).map(x=>({v:x.v,color:hueOf(g,x.pid),label:initial(nameOf(g,x.pid)),me:x.pid===store.pid}))});
     const lis=r.rows.map(x=>`<li><span class="dot" style="background:${hueOf(g,x.pid)}">${initial(nameOf(g,x.pid))}</span><span class="who">${esc(nameOf(g,x.pid))}${x.v===null?" (no guess)":""}</span><span class="p">+${x.s}</span></li>`);
     lis.push(`<li><span class="dot" style="background:${hueOf(g,g.cluer)}">${initial(cname)}</span><span class="who">${esc(cname)}, clue giver</span><span class="p">+${r.cs}</span></li>`);
@@ -299,12 +306,12 @@ function render(g){
   }
   if(amCluer){
     const m=mineFor(g);
-    drawDial({target:m.target,needles:[]});
+    drawDial({target:m.target,needles:m.clue?others:[]});
     if(!m.clue){
       $("clueBox").classList.remove("hidden");
       $("status").textContent="Only you can see the target. Give a clue that points to it.";
     }else{
-      $("clueShow").classList.remove("hidden");$("clueBy").textContent="Your clue";$("clueText").textContent=m.clue;
+      $("clueShow").classList.remove("hidden");$("clueBy").textContent="Your clue";$("clueText").textContent=m.clue;clueSize(m.clue);
       if(!m.clueAt){m.clueAt=Date.now();save()}
       const left=revealAfterMs()-(Date.now()-m.clueAt);
       $("status").textContent=guessers.length?`${lockedN} of ${guessers.length} locked in. It reveals when everyone locks in.`:"Waiting for someone to guess.";
@@ -319,20 +326,37 @@ function render(g){
     $("status").textContent=`${cname} is thinking of a clue…`;
     return;
   }
-  $("clueShow").classList.remove("hidden");$("clueBy").textContent=`${cname}'s clue`;$("clueText").textContent=clue;
+  $("clueShow").classList.remove("hidden");$("clueBy").textContent=`${cname}'s clue`;$("clueText").textContent=clue;clueSize(clue);
   const meP=byPid(store.pid);
-  drawDial({needles:[{v:m.v,color:meP?meP.hue:"var(--hot)",label:initial(store.name),me:true}],live:!m.locked});
+  drawDial({needles:[...others,{v:m.v,color:meP?meP.hue:"var(--hot)",label:initial(store.name),me:true}],live:!m.locked});
   const sl=$("slider");sl.classList.remove("hidden");if(document.activeElement!==sl)sl.value=m.v;sl.disabled=!!m.locked;
   $("status").textContent=m.locked?`Locked in. ${lockedN} of ${guessers.length} ready.`:"Turn the dial, then lock in.";
-  if(m.locked)btn("secondary","Change my guess",()=>{m.locked=false;save();setPr({guess:{rid:g.rid,v:m.v,locked:false}})});
-  else btn("primary","Lock in",()=>{m.locked=true;m.touched=true;save();setPr({guess:{rid:g.rid,v:m.v,locked:true}})});
+  if(m.locked)btn("secondary","Change my guess",()=>lockGuess(g,m,false));
+  else btn("primary","Lock in",()=>lockGuess(g,m,true));
 }
 
 /* ---------- input ---------- */
+let guessTimer=null,lastGuessAt=0,lastGuessSent="";
+function sendGuessNow(){
+  guessTimer=null;
+  const gs=myPr.guess;if(!R||!gs)return;
+  const key=JSON.stringify(gs);if(key===lastGuessSent)return;   // only send changes
+  lastGuessSent=key;lastGuessAt=Date.now();
+  R.presence({guess:gs}).catch(()=>{});
+}
 function setGuess(v){
   const g=game();if(!g||g.cluer===store.pid)return;const m=mineFor(g);if(m.locked)return;
   m.v=Math.round(clamp(v));m.touched=true;save();
-  setPr({guess:{rid:g.rid,v:m.v,locked:false}});
+  myPr.guess={rid:g.rid,v:m.v,locked:false};queue();   // my own dial moves at once
+  if(guessTimer)return;                                // a send is already scheduled
+  const wait=GUESS_SEND_MS-(Date.now()-lastGuessAt);
+  if(wait<=0)sendGuessNow();else guessTimer=setTimeout(sendGuessNow,wait);
+}
+function lockGuess(g,m,locked){
+  clearTimeout(guessTimer);guessTimer=null;
+  m.locked=locked;if(locked)m.touched=true;save();
+  const gs={rid:g.rid,v:m.v,locked};lastGuessSent=JSON.stringify(gs);lastGuessAt=Date.now();
+  setPr({guess:gs});
 }
 function fromPointer(e){
   const svg=$("dial");const b=svg.getBoundingClientRect();if(!b.width)return;
@@ -346,11 +370,16 @@ $("dial").addEventListener("pointermove",e=>{if(dragging)fromPointer(e)});
 for(const ev of["pointerup","pointercancel"])$("dial").addEventListener(ev,()=>{dragging=false});
 $("slider").addEventListener("input",e=>setGuess(e.target.value));
 $("sendClue").addEventListener("click",()=>{
-  const g=game();const t=$("clueIn").value.trim().slice(0,40);if(!g||!t)return;
-  const m=mineFor(g);m.clue=t;m.clueAt=Date.now();save();$("clueIn").value="";
+  const g=game();const t=$("clueIn").value.trim();if(!g||!t)return;
+  const m=mineFor(g);m.clue=t;m.clueAt=Date.now();save();$("clueIn").value="";growClue();
   setPr({clue:{rid:g.rid,text:t}});
 });
-$("clueIn").addEventListener("keydown",e=>{if(e.key==="Enter")$("sendClue").click()});
+// The clue box grows with the text; Enter sends, Shift+Enter adds a line.
+function growClue(){const t=$("clueIn");t.style.height="auto";t.style.height=Math.min(t.scrollHeight+4,220)+"px"}
+$("clueIn").addEventListener("input",growClue);
+$("clueIn").addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("sendClue").click()}});
+// Long clues get smaller type so they still fit.
+function clueSize(text){const n=String(text||"").length;$("clueShow").classList.toggle("long",n>40&&n<=120);$("clueShow").classList.toggle("xlong",n>120)}
 
 /* ---------- joining ---------- */
 function cleanName(){return $("name").value.trim().slice(0,16)}
@@ -414,7 +443,7 @@ function addBack(){
   $("vOff").querySelector(".panel").appendChild(b);
 }
 async function leave(){
-  clearTimeout(revealTimer);revealTimer=null;
+  clearTimeout(revealTimer);revealTimer=null;clearTimeout(guessTimer);guessTimer=null;lastGuessSent="";
   const r=R;R=null;roomState={peers:{},game:null};myPr={};store.code=null;store.mine=null;store.lastRoom=null;save();
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   $("codeTag").classList.add("hidden");show("vJoin");

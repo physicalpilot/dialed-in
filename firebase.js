@@ -1,4 +1,5 @@
 // Starts Firebase and hands the connection to the game (game.js).
+// When you change any file, bump the ?v= number here and in index.html so phones load the new version.
 // The Firebase SDK files are copied into vendor/ so the site doesn't depend on another CDN.
 import { initializeApp } from "./vendor/firebase-app.js";
 import { getAuth, signInAnonymously, connectAuthEmulator } from "./vendor/firebase-auth.js";
@@ -6,8 +7,8 @@ import {
   getDatabase, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp,
   query, orderByChild, endAt, limitToFirst, connectDatabaseEmulator
 } from "./vendor/firebase-database.js";
-import { firebaseConfig } from "./config.js";
-import { createBackend } from "./backend.js";
+import { firebaseConfig } from "./config.js?v=3";
+import { createBackend } from "./backend.js?v=3";
 
 const fb = { signInAnonymously, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp, query, orderByChild, endAt, limitToFirst };
 

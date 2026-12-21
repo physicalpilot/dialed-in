@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23fffaf0' stroke='%231c1b22' stroke-width='3'/%3E%3Cpath d='M8 24a12 12 0 0 1 24 0' fill='none' stroke='%232ec4b6' stroke-width='5'/%3E%3Cpath d='M20 24 28 13' stroke='%23ff4f2e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Bungee+Shade&family=Nunito+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <main>
@@ -26,6 +26,7 @@
 </div>
 <div class="panel stack">
 <div><label for="name">Your name</label><input type="text" id="name" maxlength="16" autocomplete="nickname" placeholder="Mo"></div>
+<button id="rejoin" class="hidden"></button>
 <button id="create">Start a new room</button>
 <div class="or">or join a friend</div>
 <div class="row"><input type="text" id="joinCode" maxlength="4" autocapitalize="characters" placeholder="ABCD" aria-label="Room code"><button id="join" class="alt">Join</button></div>
@@ -55,6 +56,7 @@
 <button id="primary" class="hidden"></button>
 <button id="invite" class="alt hidden">Send invite link</button>
 <button id="secondary" class="alt hidden"></button>
+<button id="leaveSmall" class="quiet hidden">Leave room</button>
 </div>
 </section>
 
@@ -65,7 +67,7 @@
 </div>
 </section>
 </main>
-<script src="game.js"></script>
-<script type="module" src="firebase.js"></script>
+<script src="game.js?v=3"></script>
+<script type="module" src="firebase.js?v=3"></script>
 </body>
 </html>

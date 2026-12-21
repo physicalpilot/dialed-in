@@ -84,6 +84,16 @@ In Firebase: **Authentication > Settings > Authorized domains > Add domain** and
 
 Open the site, type your name, tap **Start a new room**, then **Send invite link**. Friends open the link, type their name and tap **Join**. Start the game once everyone's in (2 to 10 players works well).
 
+## Updating the site
+
+When you change any file, bump the `?v=3` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+
+## Rooms and reloads
+
+- Reloading the page mid-game puts you straight back in the room.
+- Opening the site in a new tab, or coming back later, starts on the home screen. If your last game is still running, a **Rejoin** button takes you back in.
+- **Leave room** (small, at the bottom during a game) or a finished game clears the saved room. Your name is remembered.
+
 ## If something's off
 
 - **"Almost ready"**: `config.js` still has `PASTE_...` in it.

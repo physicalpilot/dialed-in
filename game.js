@@ -19,7 +19,7 @@ const CARDS=[
 ["Hard to pronounce","Easy to pronounce"],["Short","Long"],["Wet","Dry"],["Dull colour","Loud colour"]
 ];
 const HUES=["#ff4f2e","#2ec4b6","#7b5cff","#ff9f1c","#e83f8b","#1f8fff","#3a9d3a","#b5651d","#5c6b7a","#d4a017"];
-const GOAL=15, LS="dialedin.v2", LETTERS="ABCDEFGHJKLMNPQRSTUVWXYZ";
+const GOAL=15, LS="dialedin.v2", SS="dialedin.room", LETTERS="ABCDEFGHJKLMNPQRSTUVWXYZ";
 // How long the clue giver waits before the "Reveal now" button shows up.
 // The round still reveals on its own as soon as every guesser locks in.
 const REVEAL_AFTER_SECONDS=60;
@@ -30,8 +30,18 @@ const clamp=(v,a=0,b=100)=>{v=Number(v);return Number.isFinite(v)?Math.min(b,Mat
 const pts=d=>d<=3?4:d<=8?3:d<=13?2:0;
 
 let store={};
+/* Saved data:
+   - localStorage (kept between visits): your name, colour, the last room you were in (for the Rejoin button).
+   - sessionStorage (this tab only): the room you're in right now, so a reload puts you back,
+     but a new tab or a visit later starts on the home screen. */
 try{store=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
-function save(){try{localStorage.setItem(LS,JSON.stringify(store))}catch(e){}}
+delete store.code;
+try{store.code=sessionStorage.getItem(SS)||null}catch(e){store.code=null}
+function save(){
+  const keep={...store};delete keep.code;
+  try{localStorage.setItem(LS,JSON.stringify(keep))}catch(e){}
+  try{if(store.code)sessionStorage.setItem(SS,store.code);else sessionStorage.removeItem(SS)}catch(e){}
+}
 
 let B=null;              // backend (Firebase), set by start()
 let R=null;              // joined room handle
@@ -236,6 +246,7 @@ function render(g){
   renderBoard(g,ps);
   const hide=id=>$(id).classList.add("hidden");
   ["clueShow","clueBox","results","slider","invite"].forEach(hide);btn("primary");btn("secondary");
+  btn("leaveSmall",g&&g.phase==="play"?"Leave room":"",leave);
   const L=leader();const iLead=L&&L.me;
   if(!g||(g.phase!=="play"&&g.phase!=="over")){
     $("card").children[0].textContent="Waiting room";$("card").children[1].textContent=`${ps.length} here`;
@@ -247,6 +258,7 @@ function render(g){
     return;
   }
   if(g.phase==="over"){
+    if(store.lastRoom){store.lastRoom=null;save()}  // a finished game isn't offered for rejoining
     const top=Math.max(...Object.values(g.scores));const win=Object.keys(g.scores).filter(p=>g.scores[p]===top).map(p=>nameOf(g,p));
     $("card").children[0].textContent="Game over";$("card").children[1].textContent=`${top} points`;
     drawDial({needles:[]});
@@ -374,7 +386,7 @@ async function joinExisting(){
 async function enter(code){
   store.name=cleanName();
   store.t=store.t||{};if(store.code!==code||!store.t[code])store.t[code]=Date.now();
-  store.code=code;save();
+  store.code=code;store.lastRoom=code;save();
   if(location.hash!=="#"+code.toLowerCase())try{history.replaceState(null,"","#"+code.toLowerCase())}catch(e){}
   await connect();
 }
@@ -403,7 +415,7 @@ function addBack(){
 }
 async function leave(){
   clearTimeout(revealTimer);revealTimer=null;
-  const r=R;R=null;roomState={peers:{},game:null};myPr={};store.code=null;store.mine=null;save();
+  const r=R;R=null;roomState={peers:{},game:null};myPr={};store.code=null;store.mine=null;store.lastRoom=null;save();
   try{history.replaceState(null,"",location.pathname+location.search)}catch(e){}
   $("codeTag").classList.add("hidden");show("vJoin");
   if(r)try{await r.leave()}catch(e){}
@@ -427,13 +439,23 @@ function start(backend,problem){
   }
   B=backend;store.pid=B.uid;save();
   if(store.name)$("name").value=store.name;
+  // Same tab reloading mid-game: go straight back in.
+  if(store.code&&store.name){connect();return}
   const h=(location.hash||"").slice(1).toUpperCase();
-  if(/^[A-Z]{4}$/.test(h)){
-    $("joinCode").value=h;
-    if(store.name&&store.code===h){connect();return}
-    store.code=null;save();
-  }else if(store.code&&store.name){connect();return}
+  if(/^[A-Z]{4}$/.test(h))$("joinCode").value=h;
   show("vJoin");
+  offerRejoin();
+}
+// Fresh visit: offer the last room only if it's still running with you in it.
+async function offerRejoin(){
+  const code=store.lastRoom;$("rejoin").classList.add("hidden");
+  if(!code)return;
+  let ok=false;
+  try{ok=await B.wasIn(code)}catch(e){return}
+  if(R||store.code)return;
+  if(!ok){if(store.lastRoom===code){store.lastRoom=null;save()}return}
+  const b=$("rejoin");b.textContent=`Rejoin ${code}`;b.classList.remove("hidden");
+  b.onclick=()=>{if(!cleanName()){joinErr("Add your name first.");$("name").focus();return}b.classList.add("hidden");enter(code)};
 }
 setTimeout(()=>{if(!started)start(null,"load")},20000);
 window.DialedIn={start,_debug:()=>({store,roomState,myPr,players:players(),game:game(),revealTimer})};

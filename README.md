@@ -22,7 +22,7 @@ Everyone plays on their own phone. The host starts a room, gets a 4-letter code 
 | `database.rules.json` | Security rules to paste into Firebase |
 | `test/` | Simulated-phone tests against the Firebase emulator |
 
-Free plan limits are far above what a game night needs: about 100 phones connected at once, 1 GB stored and 10 GB of downloads a month. A 10-person game uses a tiny fraction. A room is deleted from the database as soon as its last player leaves or closes the page. As a backup, empty rooms and rooms untouched for 12 hours are swept away whenever someone starts a new room.
+Free plan limits are far above what a game night needs: about 100 phones connected at once, 1 GB stored and 10 GB of downloads a month. A 10-person game uses a tiny fraction. A room is deleted from the database as soon as its last player leaves or closes the page. As a backup, if a new room gets the same code as an empty room or one untouched for 12 hours, the old one is cleared first.
 
 ## Setup (about 15 minutes)
 
@@ -88,7 +88,7 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, bump the `?v=9` number in `index.html` (three places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, bump the `?v=10` number in `index.html` (five places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
 
 ## Music
 

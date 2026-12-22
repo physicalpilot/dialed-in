@@ -564,12 +564,12 @@ async function create(){
   if(!name){joinErr("Add your name first.");$("name").focus();return}
   setBusy(true);joinErr("");
   try{
-    B.cleanup().catch(()=>{});
     let code="";
     for(let tries=0;tries<8;tries++){
       code="";for(let i=0;i<4;i++)code+=LETTERS[Math.random()*LETTERS.length|0];
       if(!(await B.roomExists(code)))break;
     }
+    await B.clearOld(code);
     await enter(code);
   }catch(e){joinErr("Couldn't reach the game server. Check your connection and try again.")}
   finally{setBusy(false)}

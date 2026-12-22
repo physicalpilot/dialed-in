@@ -7,8 +7,8 @@
      - When the last player leaves or closes the page, the whole room is deleted.
        (While a player is alone in a room, Firebase is told to clear the room's game and
        player entry if they disconnect, which leaves nothing behind.)
-     - Backup: whenever someone starts a room, empty rooms and rooms untouched
-       for 12 hours are swept away.
+     - Backup: when a new room gets the same code as an empty room or one untouched
+       for 12 hours, the old one is cleared first.
    `fb` is the set of Firebase functions, passed in so tests can use the npm package. */
 
 const STALE_MS = 12 * 60 * 60 * 1000;
@@ -28,7 +28,7 @@ export async function createBackend(fb, { auth, db }) {
     const s = await fb.get(fb.ref(db, `rooms/${code}`));
     if (!s.exists()) return false;
     const v = s.val() || {};
-    const fresh = typeof v.updated === "number" ? Date.now() - v.updated < STALE_MS : true;
+    const fresh = typeof v.updated === "number" ? serverNow() - v.updated < STALE_MS : true;
     return fresh && !!v.peers;
   }
 
@@ -37,23 +37,21 @@ export async function createBackend(fb, { auth, db }) {
     const s = await fb.get(fb.ref(db, `rooms/${code}`));
     if (!s.exists()) return false;
     const v = s.val() || {};
-    const fresh = typeof v.updated === "number" ? Date.now() - v.updated < STALE_MS : true;
+    const fresh = typeof v.updated === "number" ? serverNow() - v.updated < STALE_MS : true;
     if (!fresh || !v.peers) return false;
     if (v.game && v.game.phase === "over") return false;
     return !!(v.peers[uid] || (v.game && v.game.scores && uid in v.game.scores));
   }
 
-  // Backup sweep: delete empty rooms and rooms nobody has touched for 12 hours.
-  async function cleanup() {
-    const q = fb.query(fb.ref(db, "rooms"), fb.orderByChild("updated"), fb.limitToFirst(50));
-    const s = await fb.get(q);
-    const jobs = [];
-    s.forEach(c => {
-      const v = c.val() || {};
-      const stale = typeof v.updated === "number" && Date.now() - v.updated > STALE_MS;
-      if (!v.peers || stale) jobs.push(fb.remove(c.ref));
-    });
-    await Promise.allSettled(jobs);
+  // Before starting a room on this code, clear anything left from an old game on it.
+  // (The database rules don't let anyone list rooms, so this only looks at the one code.)
+  async function clearOld(code) {
+    const roomRef = fb.ref(db, `rooms/${code}`);
+    const s = await fb.get(roomRef);
+    if (!s.exists()) return;
+    const v = s.val() || {};
+    if (typeof v.updated === "number" && serverNow() - v.updated > STALE_MS) await fb.remove(roomRef);
+    else if (!v.peers) await fb.update(roomRef, { game: null, updated: null });
   }
 
   async function join(code, presence, onState, onLost) {
@@ -135,5 +133,5 @@ export async function createBackend(fb, { auth, db }) {
     };
   }
 
-  return { uid, serverNow, roomExists, wasIn, cleanup, join };
+  return { uid, serverNow, roomExists, wasIn, clearOld, join };
 }

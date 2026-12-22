@@ -5,12 +5,12 @@ import { initializeApp } from "./vendor/firebase-app.js";
 import { getAuth, signInAnonymously, connectAuthEmulator } from "./vendor/firebase-auth.js";
 import {
   getDatabase, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp,
-  query, orderByChild, endAt, limitToFirst, connectDatabaseEmulator
+  connectDatabaseEmulator
 } from "./vendor/firebase-database.js";
-import { firebaseConfig } from "./config.js?v=9";
-import { createBackend } from "./backend.js?v=9";
+import { firebaseConfig } from "./config.js?v=10";
+import { createBackend } from "./backend.js?v=10";
 
-const fb = { signInAnonymously, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp, query, orderByChild, endAt, limitToFirst };
+const fb = { signInAnonymously, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp };
 
 async function boot() {
   // Optional local testing with the Firebase emulators: open http://localhost:PORT/?emulator

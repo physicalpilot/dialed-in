@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='20' cy='20' r='18' fill='%23fffaf0' stroke='%231c1b22' stroke-width='3'/%3E%3Cpath d='M8 24a12 12 0 0 1 24 0' fill='none' stroke='%232ec4b6' stroke-width='5'/%3E%3Cpath d='M20 24 28 13' stroke='%23ff4f2e' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Bungee+Shade&family=Nunito+Sans:wght@400;600;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <main>
@@ -57,7 +57,7 @@
 <div class="stack" id="ctl">
 <div class="clue hidden" id="clueShow"><small id="clueBy"></small><span id="clueText"></span></div>
 <div class="status" id="status"></div>
-<div id="clueBox" class="stack hidden"><textarea id="clueIn" rows="2" placeholder="Your clue" aria-label="Your clue" enterkeyhint="send"></textarea><button id="sendClue">Send clue</button><button id="shuffle" class="alt" type="button">Reshuffle</button></div>
+<div id="clueBox" class="stack hidden"><textarea id="clueIn" rows="2" maxlength="500" placeholder="Your clue" aria-label="Your clue" enterkeyhint="send"></textarea><button id="sendClue">Send clue</button><button id="shuffle" class="alt" type="button">Reshuffle</button></div>
 <ul class="results hidden" id="results"></ul>
 <button id="primary" class="hidden"></button>
 <button id="invite" class="alt hidden">Send invite link</button>
@@ -85,9 +85,9 @@
 </main>
 <div id="emojiBar" class="emojis hidden" aria-label="Reactions"></div>
 <div id="floats" aria-hidden="true"></div>
-<script src="music.js?v=9"></script>
-<script src="cards.js?v=9"></script>
-<script src="game.js?v=9"></script>
-<script type="module" src="firebase.js?v=9"></script>
+<script src="music.js?v=10"></script>
+<script src="cards.js?v=10"></script>
+<script src="game.js?v=10"></script>
+<script type="module" src="firebase.js?v=10"></script>
 </body>
 </html>

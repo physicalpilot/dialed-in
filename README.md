@@ -1,6 +1,6 @@
 # Dialed In
 
-A Wavelength-style party game for phones. One player sees a hidden spot on a dial between two opposite ideas and gives a clue. Everyone else turns their own dial to guess where it is. Bullseye is 4 points, close is 3, nearby is 2, and the clue giver gets the group's average. First to 15 wins.
+A Wavelength-style party game for phones. One player sees a hidden spot on a dial between two opposite ideas and gives a clue. Everyone else turns their own dial to guess where it is. Bullseye is 4 points, close is 3, nearby is 2, and the clue giver gets the group's average. First to 15 wins. With two players only the guesser scores: 4 guesses each, highest score wins.
 
 Everyone plays on their own phone. The host starts a room, gets a 4-letter code and a "Send invite link" button, and friends join from the link. Nobody needs an account.
 
@@ -8,19 +8,23 @@ Everyone plays on their own phone. The host starts a room, gets a 4-letter code 
 
 - A plain static site (HTML, CSS, JS). No build step. Hosted free on GitHub Pages.
 - Firebase Realtime Database (free Spark plan) keeps each room in sync. Each phone signs in anonymously in the background, so the database rules can tell players apart.
-- The Firebase SDK files are copied into `vendor/`, so the site loads nothing from other CDNs except Google Fonts.
+- The Firebase SDK files are copied into `vendor/`, so the site loads nothing from anywhere else.
 
 | File | What it does |
 | --- | --- |
 | `index.html`, `style.css` | The page and the look |
-| `game.js` | Game rules, turns, scoring, screens and the 60 cards. `REVEAL_AFTER_SECONDS` at the top sets how long the clue giver waits before "Reveal now" shows (60) |
+| `game.js` | The rules, turns, scoring and joining rooms. `REVEAL_AFTER_SECONDS` at the top sets how long the clue giver waits before "Reveal now" shows (60) |
+| `screens.js` | Every screen, the reveal, and turning the dial |
+| `stage.js` | Draws the dial, the players on it, and the confetti |
+| `faces.js` | Draws the player characters |
+| `reactions.js` | The emoji bar and what floats up |
+| `sound.js`, `audio/` | Plays the music and effects |
 | `backend.js` | Room sync with Firebase (who's in the room, the shared game) |
 | `cards.js` | The deck: about 340 cards in 19 categories. Add new cards at the end |
-| `music.js` | Original background music and reveal sounds, made in the browser (no audio files). `MUSIC_MAX`, `SFX_MAX` and `STING_MAX` at the top set the loudest each can go |
 | `firebase.js` | Starts Firebase and hands it to the game |
 | `config.js` | Your Firebase settings go here |
 | `database.rules.json` | Security rules to paste into Firebase |
-| `test/` | Simulated-phone tests against the Firebase emulator |
+| `CREDITS.md` | Where the music, sounds and font come from |
 
 Free plan limits are far above what a game night needs: about 100 phones connected at once, 1 GB stored and 10 GB of downloads a month. A 10-person game uses a tiny fraction. A room is deleted from the database as soon as its last player leaves or closes the page. As a backup, if a new room gets the same code as an empty room or one untouched for 12 hours, the old one is cleared first.
 
@@ -88,24 +92,26 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, bump the `?v=10` number in `index.html` (five places) and in `firebase.js` (two imports), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, change every `?v=11` to the next number (in `index.html`, `firebase.js` and `sound.js`), then upload. That makes phones load the new version instead of an old cached copy.
 
-## Music
+## Music and sound
 
-An original game-show loop plays after your first tap: bouncy in the lobby and between rounds, quieter and tense while people guess. Reveals play a bullseye fanfare, a short "close" chime or a miss sound, and the winner gets a fanfare. Every button has its own short sound, the dial ticks softly as it passes each notch, and you hear a chime when someone joins or locks in. The speaker button in the top corner mutes all of it, and each phone remembers that. The sliders button next to it sets Music and Effects volume.
+Real recordings, listed in `CREDITS.md`. They start after your first tap, because phones don't allow sound before that. The music goes muffled while people think, stops for the reveal and comes back after it. The effects are tuned to fit it. Volumes and mute are in the menu, and each phone remembers them.
+
+To swap a sound, replace its file in `audio/` and keep the name. A new music track also needs `LOOP_START`, `LOOP_LENGTH` and `BEAT` changed at the top of `sound.js`.
 
 ## In the game
 
-- **Reshuffle:** the clue giver can swap their card once per turn, before they send a clue. After that the button reads "Reshuffle used" until the next turn. Change `SHUFFLES_PER_TURN` in `game.js` to allow more.
-- **Emoji reactions:** tap the emoji bar at the bottom any time in a room. They float up on every phone. Boo, 💩 and 🐐 also play a sound on every phone.
+- **New card:** the clue giver can swap their card once per turn, before they send a clue. After that the button reads "Card swapped" until the next turn. Change `SHUFFLES_PER_TURN` in `game.js` to allow more.
+- **Emoji reactions:** tap the emoji bar whenever you're not busy guessing or writing a clue. They float up on every phone. Boo, 💩 and 🐐 also play a sound on every phone.
 - **Clue timer:** the clue giver has a minute (`CLUE_SECONDS` in `game.js`). Everyone sees it count down and hears a buzzer at zero, but the clue can still be sent late. When the clue comes in, every guesser hears a loud chime.
-- **Sound settings:** the sliders button in the top corner has Music and Effects volume and Mute everything. Each phone remembers them.
+- **Menu:** the button in the top corner has the room code, scores, sound, how to play and leaving.
 
 ## Rooms and reloads
 
 - Reloading the page mid-game puts you straight back in the room.
 - Opening the site in a new tab, or coming back later, starts on the home screen. If your last game is still running, a **Rejoin** button takes you back in.
-- **Leave room** (small, at the bottom during a game) or a finished game clears the saved room. Your name is remembered.
+- **Leave room** (in the menu) or a finished game clears the saved room. Your name is remembered.
 
 ## If something's off
 
@@ -116,4 +122,4 @@ An original game-show loop plays after your first tap: bouncy in the lobby and b
 
 ## Local testing (optional)
 
-See `test/README.md`. It runs up to 10 simulated phones against the Firebase emulator, and you can also open the game in your browser against the emulator at `http://localhost:8080/?emulator`.
+You can run the game against the Firebase emulator at `http://localhost:8080/?emulator`. Without `?emulator` a local copy can't reach the real database, because the key only works on the published site.

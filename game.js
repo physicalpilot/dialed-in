@@ -396,6 +396,7 @@ function lost(){
   notice("Lost the connection","Check your internet, then open the invite link again.",true);
 }
 $("back").addEventListener("click",()=>UI.page("home"));
+$("retry").addEventListener("click",()=>location.reload());
 /* Keep the phone awake during a game, where the browser allows it. */
 let screenLock=null;
 async function holdScreen(){
@@ -422,16 +423,18 @@ const PROBLEMS={
   config:["Almost ready","The Firebase settings haven't been added yet. Paste them into config.js (the README shows how)."],
   anon:["One setting to turn on","Turn on Anonymous sign-in in Firebase (Authentication, then Sign-in method), then reload."],
   load:["Couldn't load the game","Check your connection and reload. If you opened the file straight from your computer, open it through the website instead."],
-  net:["Couldn't reach the game server","Check your connection and reload."]
+  net:["Couldn't reach the game server","Check your connection and try again."],
+  busy:["Too many players at once","Lots of phones on this Wi-Fi just joined. Switch to mobile data, or wait a few minutes and try again."],
+  blocked:["This browser blocked the game","Open the link in Safari or Chrome instead. If you're already there, turn off any ad blocker or VPN for this page and try again."]
 };
 let started=false;
 function start(backend,problem){
-  if(started)return;started=true;
+  if(B||(started&&!backend))return;started=true;   // a slow sign-in can still replace the "couldn't load" notice
   if(!backend){
     const [t,x]=PROBLEMS[problem]||PROBLEMS.net;
-    notice(t,x);return;
+    notice(t,x);$("retry").hidden=false;return;
   }
-  B=backend;store.pid=B.uid;save();
+  $("retry").hidden=true;B=backend;store.pid=B.uid;save();
   if(store.name)$("name").value=store.name;
   // Same tab reloading mid-game: go straight back in.
   if(store.code&&store.name){connect();return}

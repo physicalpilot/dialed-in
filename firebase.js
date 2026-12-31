@@ -7,10 +7,30 @@ import {
   getDatabase, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp,
   connectDatabaseEmulator
 } from "./vendor/firebase-database.js";
-import { firebaseConfig } from "./config.js?v=11";
-import { createBackend } from "./backend.js?v=11";
+import { firebaseConfig } from "./config.js?v=12";
+import { createBackend } from "./backend.js?v=12";
 
 const fb = { signInAnonymously, ref, get, set, update, remove, onValue, onDisconnect, serverTimestamp };
+
+// Signing in happens in the background. A phone that drops off Wi-Fi for a moment gets a few more tries.
+const RETRY_AFTER_MS = [1000, 2000, 4000];
+const BRIEF = /network-request-failed|timeout|internal-error|unavailable/;
+async function connectWithRetry(auth, db) {
+  for (let i = 0; ; i++) {
+    try { return await createBackend(fb, { auth, db }); }
+    catch (e) {
+      if (i >= RETRY_AFTER_MS.length || !BRIEF.test(String(e && e.code || ""))) throw e;
+      await new Promise(r => setTimeout(r, RETRY_AFTER_MS[i]));
+    }
+  }
+}
+function problemFor(code) {
+  if (/operation-not-allowed|admin-restricted/.test(code)) return "anon";
+  if (/too-many-requests|quota/.test(code)) return "busy";
+  // The key only accepts requests that say they come from this site. Some browsers and privacy tools hide that.
+  if (/permission-denied|referer|blocked/.test(code)) return "blocked";
+  return "net";
+}
 
 async function boot() {
   // Optional local testing with the Firebase emulators: open http://localhost:PORT/?emulator
@@ -28,11 +48,11 @@ async function boot() {
     connectDatabaseEmulator(db, "127.0.0.1", 9000);
   }
   try {
-    const backend = await createBackend(fb, { auth, db });
+    const backend = await connectWithRetry(auth, db);
     window.DialedIn.start(backend);
   } catch (e) {
-    const code = String(e && e.code || "");
-    window.DialedIn.start(null, /operation-not-allowed|admin-restricted/.test(code) ? "anon" : "net");
+    console.warn("Sign-in failed", e);
+    window.DialedIn.start(null, problemFor(String(e && e.code || "")));
   }
 }
 boot();

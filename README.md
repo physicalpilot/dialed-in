@@ -92,7 +92,7 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, change every `?v=11` to the next number (in `index.html`, `firebase.js` and `sound.js`), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, change every `?v=12` to the next number (in `index.html`, `firebase.js` and `sound.js`), then upload. That makes phones load the new version instead of an old cached copy.
 
 ## Music and sound
 
@@ -118,6 +118,8 @@ To swap a sound, replace its file in `audio/` and keep the name. A new music tra
 - **"Almost ready"**: `config.js` still has `PASTE_...` in it.
 - **"One setting to turn on"**: anonymous sign-in isn't switched on (step 3).
 - **"Couldn't reach the game server"**: check the `databaseURL` in `config.js` and that the rules were published.
+- **"This browser blocked the game"**: the Firebase key only accepts requests that name this site, and that browser or an extension hides it. Use Safari or Chrome, or remove the website restriction on the key in Google Cloud (**APIs & Services > Credentials**).
+- **"Too many players at once"**: Firebase limits new sign-ins from one network per hour. Use mobile data or wait.
 - **Blank or stuck on "Loading"**: the site has to be opened over the web (GitHub Pages, or a local server). Opening `index.html` straight from your computer won't work.
 
 ## Local testing (optional)

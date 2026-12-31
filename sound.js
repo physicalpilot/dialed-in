@@ -3,7 +3,7 @@
    Phones only allow sound after a touch, so nothing is heard until the first tap or key. */
 window.DialedSound=(()=>{
 "use strict";
-const V="?v=11",KEY="dialedin.music",VKEY="dialedin.audio";
+const V="?v=12",KEY="dialedin.music",VKEY="dialedin.audio";
 const VARIANTS={tick:4,goat:3,fart:3};
 const ONE=["tap","whoosh","other","clue","land","lock","roll","open","bull","good","miss","hop","win","join","leave","shuffle","start","note","dud","crown","lose","unlock","pop","buzzer","hurry","boo"];
 const LOOP_START=.5,LOOP_LENGTH=81.70213,BEAT=60/94;           // the music file has half a second of overlap at each end

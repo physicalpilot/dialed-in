@@ -92,7 +92,7 @@ Open the site, type your name, tap **Start a new room**, then **Send invite link
 
 ## Updating the site
 
-When you change any file, change every `?v=12` to the next number (in `index.html`, `firebase.js` and `sound.js`), then upload. That makes phones load the new version instead of an old cached copy.
+When you change any file, change every `?v=13` to the next number (in `index.html`, `firebase.js` and `sound.js`), then upload. That makes phones load the new version instead of an old cached copy.
 
 ## Music and sound
 

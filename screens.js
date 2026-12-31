@@ -22,6 +22,13 @@ function setText(s,t){const e=q(s);if(e&&e.textContent!==t)e.textContent=t}
 function button(text,on,{disabled=false,quiet=false}={}){const b=q(".cta");if(!b)return;b.textContent=text;b.disabled=disabled;b.classList.toggle("quiet",quiet);b.onclick=on}
 function reactions(on){phone.classList.toggle("reacts",on)}
 
+/* The clue giver swapped their card: put the new words up on everyone else's screen. */
+function swapCard(v){
+  const old=q(".poles");if(!old)return;
+  old.outerHTML=poles(v,"swapped");Sound.play("shuffle");
+  if(v.cluer!==v.me)window.DialedScreens.toast(`${who(v.cluer).name} swapped the card`);
+}
+
 const startsGame=before=>!!before&&(before.kind==="lobby"||before.kind==="over");
 
 /* ---------- one entry per screen: build() makes it, update() keeps it current ---------- */
@@ -229,6 +236,7 @@ return{
   render(next){
     const before=view,fresh=!before||before.key!==next.key;view=next;
     if(fresh){run++;phone.classList.remove("dark","out","flop","gloom");slider.disabled=true;SCREENS[next.kind].build(next,before)}
+    else if(next.card&&next.card.join("|")!==before.card.join("|"))swapCard(next);
     if(SCREENS[next.kind].update)SCREENS[next.kind].update(next);
   },
   timer,
